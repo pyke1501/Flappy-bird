@@ -1,0 +1,43 @@
+{
+  "name": "flappy-bird-desktop",
+  "version": "1.0.0",
+  "description": "Classic Flappy Bird desktop & web game",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:online": "node scripts/build-online.mjs",
+    "test": "node scripts/build-online.mjs && node --test tests/*.test.mjs",
+    "test:browser": "node scripts/build-online.mjs && node tests/browser-online.mjs",
+    "build": "electron-builder --win portable"
+  },
+  "build": {
+    "appId": "com.retro.flappybird",
+    "productName": "Flappy Bird",
+    "files": [
+      "index.html",
+      "style.css",
+      "sound-samples.js",
+      "skins.js",
+      "flight.js",
+      "online.js",
+      "profile.js",
+      "audio.js",
+      "game.js",
+      "main.js",
+      "package.json"
+    ],
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        "portable"
+      ]
+    },
+    "directories": {
+      "output": "dist"
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  }
+}

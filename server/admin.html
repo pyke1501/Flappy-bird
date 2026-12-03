@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Quản trị Flappy Bird</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script src="/admin/admin.js" defer></script>
+</head>
+<body>
+  <header><a href="/">Flappy Bird</a><h1>Quản trị</h1></header>
+  <main>
+    <nav id="sections" aria-label="Quản trị">
+      <button data-page="overview">Tổng quan</button><button data-page="players">Người chơi</button>
+      <button data-page="scores">Bảng xếp hạng</button><button data-page="rejected-sessions">Anti-cheat</button>
+      <button data-page="audit-logs">Nhật ký quản trị</button>
+    </nav>
+    <div id="filters"></div>
+    <p id="status" role="status"></p>
+    <div id="content"></div>
+    <div id="pagination" hidden><button id="prev">Trang trước</button><span id="pageLabel"></span><button id="next">Trang sau</button></div>
+  </main>
+  <dialog id="actionDialog" aria-labelledby="actionTitle">
+    <form id="actionForm">
+      <h2 id="actionTitle"></h2>
+      <p id="target"></p>
+      <label id="nameField" hidden>Biệt danh mới <input id="newName" maxlength="40"></label>
+      <label>Lý do <textarea id="reason" minlength="3" maxlength="240" required></textarea></label>
+      <p id="actionStatus" role="status"></p>
+      <div class="actions"><button type="button" id="cancel">Hủy</button><button id="submit">Xác nhận</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import {setTimeout as wait} from "node:timers/promises";
+import {Flight} from "./local-runtime.mjs";
+const base="http://127.0.0.1:"+(process.env.PAGES_SMOKE_PORT || "8792");
+assert.match(await (await fetch(base)).text(),/id="onlinePanel"/);
+const headers={"Content-Type":"application/json"};
+async function post(path,body,expected) {
+  const r=await fetch(base+"/api/"+path,{method:"POST",headers,body:JSON.stringify(body)});
+  assert.equal(r.status,expected,await r.clone().text());
+  return r;
+}
+const p=await post("players",{name:"Kiểm thử"},201);
+headers.Cookie=p.headers.get("set-cookie").split(";")[0];
+const session=await (await post("game/start",{},201)).json();
+const run=Flight.create(session.seed);
+while (!run.crash) Flight.step(run);
+await wait(Math.ceil(run.ticks*1000/60));
+const result=await (await post("game/finish",{session:session.session,ticks:run.ticks,flaps:[]},200)).json();
+assert.equal(result.score,run.score);
+for(const period of ["daily","weekly","all"]) {
+ const board=await (await fetch(base+"/api/leaderboard?period="+period,{headers})).json();
+ assert.ok(board.rows.some(row=>row.mine===1 && row.score===result.score));
+}
+const profile=await (await fetch(base+"/api/profile/me",{headers})).json();
+assert.match(profile.publicCode,/^FB-/);
+assert.equal(profile.stats.runs,1);
+assert.equal(profile.stats.best,result.score);
+assert.equal((await fetch(base+"/api/sync/state",{headers})).status,200);
+assert.equal((await fetch(base+"/admin/")).status,403);
+assert.equal((await fetch(base+"/admin/admin.js")).status,403);
+console.log("Pages/Miniflare served frontend, verified finish, three D1 boards, profile, sync and fail-closed Admin.");

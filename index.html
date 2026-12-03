@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Flappy Bird</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-shell">
+    <div class="toolbar" aria-label="Tùy chỉnh game">
+      <div class="color-picker" role="group" aria-label="Chọn màu chim">
+        <span class="toolbar-label">Chim:</span>
+        <button class="color-dot active" type="button" data-color="yellow" title="Vàng cổ điển" aria-label="Chim vàng"></button>
+        <button class="color-dot" type="button" data-color="red" title="Đỏ rực" aria-label="Chim đỏ"></button>
+        <button class="color-dot" type="button" data-color="blue" title="Xanh dương" aria-label="Chim xanh dương"></button>
+        <button class="color-dot" type="button" data-color="purple" title="Tím mộng mơ" aria-label="Chim tím"></button>
+      </div>
+
+      <div class="toolbar-actions">
+        <input id="playerNameInput" class="player-input" type="text" maxlength="40" placeholder="Tên bạn" aria-label="Tên người chơi" />
+        <button id="profileBtn" class="icon-btn" type="button" title="Hồ sơ" aria-label="Mở hồ sơ" aria-haspopup="dialog">👤</button>
+        <button id="missionsBtn" class="icon-btn" type="button" title="Nhiệm vụ" aria-label="Mở nhiệm vụ" aria-haspopup="dialog">
+          🎯
+        </button>
+        <button id="leaderboardBtn" class="icon-btn" type="button" title="Bảng xếp hạng (L)" aria-label="Mở bảng xếp hạng">
+          🏆
+        </button>
+      </div>
+    </div>
+
+    <div class="play-area">
+      <div class="cabinet">
+        <canvas id="gameCanvas" width="288" height="512" aria-label="Flappy Bird. Chạm hoặc nhấn phím cách để bay."></canvas>
+        <button id="muteBtn" class="mute-btn" type="button" aria-label="Bật hoặc tắt âm thanh" title="Âm thanh (M)">
+          🔊
+        </button>
+        <p id="rewardNotice" class="reward-notice" role="status"></p>
+        <p id="onlineRecord" class="reward-notice online-record" role="status"></p>
+
+        <!-- Leaderboard Modal -->
+        <section id="leaderboardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboardTitle">
+          <div class="modal-card">
+            <div class="modal-header">
+              <h2 id="leaderboardTitle">🏆 BẢNG XẾP HẠNG</h2>
+              <button id="closeLeaderboardBtn" class="close-btn" type="button" aria-label="Đóng bảng xếp hạng">✕</button>
+            </div>
+            <div id="boardTabs" class="board-controls"><button data-tab="local">Cá nhân</button><button data-tab="online">Online</button></div>
+            <div id="onlinePanel">
+              <div class="board-controls"><select id="onlinePeriod" aria-label="Kỳ xếp hạng"><option value="daily">Hôm nay</option><option value="weekly">Tuần này</option><option value="all">Mọi thời đại</option></select><button id="refreshBoard">Làm mới</button></div>
+              <div id="onlinePodium"></div><ol id="onlineRows"></ol><p id="onlineStatus" role="status"></p>
+            </div>
+            <div id="leaderboardList" class="leaderboard-list"></div>
+            <div class="modal-footer">
+              <button id="clearLeaderboardBtn" class="clear-btn" type="button">Xóa lịch sử</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="missionsDialog" class="missions-dialog" aria-labelledby="missionsTitle">
+    <div class="modal-header">
+      <h2 id="missionsTitle">Nhiệm vụ</h2>
+      <button id="closeMissionsBtn" class="close-btn" type="button" aria-label="Đóng nhiệm vụ" autofocus>✕</button>
+    </div>
+    <p class="missions-description">Vượt các mốc trong một lượt chơi để mở khóa skin.</p>
+    <p id="missionsBest" class="missions-best"></p>
+    <div id="skinCategories" class="skin-categories" role="group" aria-label="Loại skin">
+      <button type="button" data-category="pipe" aria-pressed="true">Cột</button>
+      <button type="button" data-category="bird" aria-pressed="false">Chim</button>
+      <button type="button" data-category="background" aria-pressed="false">Bầu trời</button>
+    </div>
+    <ul id="missionsList" class="missions-list"></ul>
+  </dialog>
+
+  <dialog id="profileDialog" class="missions-dialog profile-dialog" aria-labelledby="profileTitle">
+    <div class="modal-header">
+      <h2 id="profileTitle">Hồ sơ</h2>
+      <button id="profileClose" class="close-btn" type="button" aria-label="Đóng hồ sơ" autofocus>✕</button>
+    </div>
+    <nav id="profileTabs" class="profile-tabs" aria-label="Nội dung hồ sơ">
+      <button type="button" data-tab="overview">Tổng quan</button>
+      <button type="button" data-tab="stats">Thống kê</button>
+      <button type="button" data-tab="security">Bảo mật</button>
+      <button type="button" data-tab="sync">Đồng bộ</button>
+    </nav>
+    <p id="profileStatus" class="profile-feedback" role="status"></p>
+    <section data-panel="overview">
+      <div class="profile-avatar-row">
+        <div id="profileAvatar" role="img" aria-label="Chim đang trang bị"></div>
+        <form id="profileRenameForm" class="profile-row">
+          <label>Biệt danh <input id="profileName" maxlength="40" required disabled /></label>
+          <button id="profileRename" disabled>Lưu</button>
+        </form>
+      </div>
+      <div class="profile-row"><span>Mã công khai <code id="profileCode">—</code></span><button id="profileCopyCode" disabled>Sao chép</button></div>
+      <h3>Online đã xác minh</h3>
+      <dl id="profileOnline" class="profile-metrics"></dl>
+      <h3>Trên thiết bị này</h3>
+      <dl id="profileLocal" class="profile-metrics"></dl>
+    </section>
+    <section data-panel="stats" hidden>
+      <div class="profile-row">
+        <label>Kỳ thống kê
+          <select id="profilePeriod">
+            <option value="all">Mọi thời đại</option><option value="daily">Hôm nay</option><option value="weekly">Tuần này</option>
+            <option value="7d">7 ngày gần nhất</option><option value="30d">30 ngày gần nhất</option>
+          </select>
+        </label>
+        <label>Biểu đồ
+          <select id="profileDays"><option value="7">7 ngày</option><option value="30">30 ngày</option></select>
+        </label>
+      </div>
+      <dl id="profileMetrics" class="profile-metrics"></dl>
+      <div id="profileChart" class="profile-chart"></div>
+      <h3>Lượt online gần đây</h3>
+      <ul id="profileHistory" class="profile-list"></ul>
+      <div class="profile-row">
+        <button id="historyPrev" disabled>Trang trước</button><button id="historyNext" disabled>Trang sau</button>
+      </div>
+    </section>
+    <section data-panel="security" hidden>
+      <h3>Mã khôi phục</h3>
+      <p id="recoveryState"></p>
+      <div class="profile-row"><button id="recoveryCreate" disabled>Tạo mã khôi phục</button><button id="recoveryRevoke" disabled>Thu hồi mã</button></div>
+      <div id="recoveryOnce" class="profile-secret" hidden>
+        <p>Sao chép mã và lưu ở nơi an toàn. Mã chỉ hiện lần này. Giữ mã riêng tư.</p>
+        <code id="recoverySecret"></code>
+        <div class="profile-row"><button id="recoveryCopy">Sao chép</button><button id="recoverySaved">Tôi đã lưu mã</button></div>
+      </div>
+      <h3>Khôi phục hồ sơ</h3>
+      <form id="restoreForm" class="profile-form" autocomplete="off">
+        <label>Mã khôi phục <input id="restoreCode" type="password" autocomplete="off" maxlength="64" required spellcheck="false" /></label>
+        <label class="profile-checkbox"><input id="restoreConfirm" type="checkbox" /> Tôi đồng ý chuyển sang hồ sơ được khôi phục nếu thiết bị đã có hồ sơ.</label>
+        <button id="restoreSubmit">Khôi phục</button>
+      </form>
+      <p>Nếu mất mã và mọi phiên thiết bị, biệt danh sẽ không thể dùng để khôi phục hồ sơ.</p>
+      <h3>Thiết bị đang hoạt động</h3>
+      <ul id="profileDevices" class="profile-list"></ul>
+      <div class="profile-row"><button id="revokeOthers" disabled>Đăng xuất các thiết bị khác</button><button id="profileLogout" disabled>Đăng xuất thiết bị này</button></div>
+    </section>
+    <section data-panel="sync" hidden>
+      <h3>Trạng thái đồng bộ</h3>
+      <p id="profileConnection" class="profile-feedback" role="status"></p>
+      <p>Lần gần nhất <time id="profileLastSync">—</time></p>
+      <p>Skin đã mở khóa, tiến độ nhiệm vụ và skin đang dùng được đồng bộ theo hồ sơ. Âm thanh, lịch sử và kỷ lục local được lưu riêng trên thiết bị.</p>
+      <div class="profile-row"><button id="profileSync">Đồng bộ ngay</button><button id="profileImport" hidden>Nhập tiến trình cũ vào hồ sơ này</button></div>
+    </section>
+  </dialog>
+
+  <script src="sound-samples.js"></script>
+  <script src="audio.js"></script>
+  <script src="skins.js"></script>
+  <script src="flight.js"></script>
+  <script src="online.js"></script>
+  <script src="profile.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,210 @@
+const el = id => document.getElementById(id);
+const pages = {overview:"Tổng quan",players:"Người chơi",scores:"Bảng xếp hạng","rejected-sessions":"Anti-cheat","audit-logs":"Nhật ký quản trị"};
+const actionNames = {ban:"Khóa",unban:"Mở khóa",rename:"Đổi biệt danh",hide:"Ẩn điểm",restore:"Khôi phục điểm"};
+const statuses = {verified:"Đã xác minh",hidden:"Đã ẩn"};
+const format = new Intl.NumberFormat("vi-VN",{maximumFractionDigits:2});
+let section = "overview", page = 1, seq = 0, mutation;
+function node(tag,text) {
+  const e = document.createElement(tag);
+  if (text!==undefined) e.textContent = text;
+  return e;
+}
+const date = value => value ? new Date(value).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"}) : "—";
+const n = value => value===null || value===undefined ? "—" : format.format(value);
+async function api(path, body) {
+  const response = await fetch("/api/admin/"+path,{method:body ? "POST" : "GET",credentials:"same-origin",
+    cache:"no-store",signal:AbortSignal.timeout(12000),headers:body ? {"Content-Type":"application/json"} : {},
+    body:body ? JSON.stringify(body) : undefined});
+  if (!response.headers.get("Content-Type")?.includes("application/json")) throw Error("Phiên quản trị đã hết hạn. Tải lại trang để xác thực.");
+  const result = await response.json();
+  if (!response.ok) throw Error(result.error);
+  return result;
+}
+function metrics(rows) {
+  const list = node("dl");
+  list.className = "grid";
+  for (const [label,value] of rows) {
+    const card = node("div");
+    card.className = "metric";
+    card.append(node("dt",label),node("dd",value));
+    list.append(card);
+  }
+  return list;
+}
+function table(headers,rows) {
+  if (!rows.length) return node("p","Chưa có dữ liệu.");
+  const frame = node("div");
+  frame.className = "table-frame";
+  frame.tabIndex = 0;
+  const t = node("table");
+  const head = t.createTHead().insertRow();
+  for (const h of headers) head.append(node("th",h));
+  const body = t.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const item of row) {
+      const cell = tr.insertCell();
+      if (item instanceof Node) cell.append(item);
+      else cell.textContent = item ?? "—";
+    }
+  }
+  frame.append(t);
+  return frame;
+}
+function bars(title, data) {
+  const section = node("section");
+  section.append(node("h2",title));
+  const max = Math.max(1,...data.map(entry=>entry[1]));
+  for (const [label,value] of data) {
+    const meter = node("meter");
+    meter.max = max;
+    meter.value = value;
+    meter.setAttribute("aria-label",label+" · "+n(value));
+    const row = node("div");
+    row.append(node("span",label+" "),meter,node("span"," "+n(value)));
+    section.append(row);
+  }
+  return section;
+}
+function overview(result) {
+  const m = result.metrics;
+  const labels = {identities:"Danh tính",activeToday:"Có lượt hợp lệ hôm nay",activeWeek:"Có lượt hợp lệ trong 7 ngày",
+    runs:"Lượt đã xác minh đang hiển thị",total:"Tổng cặp cột",best:"Điểm cao nhất",average:"Điểm trung bình",
+    rejected:"Phiên có lý do từ chối",banned:"Danh tính bị khóa",hidden:"Kết quả đang ẩn",runs24h:"Lượt hợp lệ trong 24 giờ"};
+  const distribution = new Map(result.distribution.map(item=>[item.bucket,item.runs]));
+  const history = node("details");
+  history.open = true;
+  history.append(node("summary","Hoạt động theo ngày"),bars("Người chơi",result.series.map(d=>[d.day,d.players])),
+    bars("Lượt đã xác minh",result.series.map(d=>[d.day,d.runs])),
+    bars("Phiên bị từ chối",result.series.map(d=>[d.day,d.rejected])));
+  return [metrics(Object.entries(labels).map(([k,label])=>[label,n(m[k])])),
+    node("p","Cập nhật "+date(result.updatedAt)+" · Giờ Việt Nam"),history,
+    bars("Phân bố điểm trong kỳ",["0–9","10–24","25–49","50–99","100+"].map((label,index)=>[label,distribution.get(index) ?? 0]))];
+}
+function actionButtons(resource,row,actions) {
+  const group = node("div");
+  for (const action of actions) {
+    const button = node("button",actionNames[action]);
+    button.onclick = () => {
+      mutation = {path:resource+"/"+encodeURIComponent(row.id)+"/"+action,requestId:crypto.randomUUID(),action};
+      el("actionTitle").textContent = actionNames[action];
+      el("target").textContent = row.name+" · "+(row.publicCode ?? row.id);
+      el("actionStatus").textContent = "";
+      el("actionForm").reset();
+      el("nameField").hidden = action!=="rename";
+      el("newName").required = action==="rename";
+      if (action==="rename") el("newName").value = row.name;
+      el("actionDialog").showModal();
+    };
+    group.append(button);
+  }
+  return group;
+}
+function playerDetail(row) {
+  const details = node("details");
+  const summary = node("summary",row.name);
+  details.append(summary);
+  details.ontoggle = async () => {
+    if (!details.open || details.childElementCount>1) return;
+    const info = node("p","Đang tải…");
+    details.append(info);
+    try {
+      const {player,stats} = await api("players/"+encodeURIComponent(row.id));
+      info.textContent = player.publicCode+" · "+n(stats.runs)+" lượt · "+n(stats.average)+" điểm/lượt · "+n(Math.round(stats.durationMs/1000))+" giây chơi";
+    } catch (error) {
+      info.textContent = error.message;
+      details.onclose = () => info.remove();
+    }
+  };
+  return details;
+}
+function listing(rows) {
+  if (section==="players") return table(["Mã","Biệt danh","Tham gia","Hoạt động","Cao nhất","Lượt","Cặp cột","Trạng thái","Thao tác"],
+    rows.map(r=>[r.publicCode,playerDetail(r),date(r.createdAt),date(r.lastActivity),n(r.best),n(r.runs),n(r.total),
+      r.banned ? "Đã khóa" : "Bình thường",actionButtons("players",r,["rename",r.banned ? "unban" : "ban"])]));
+  if (section==="scores") return table(["Người chơi","Điểm","Thời lượng","Hoàn thành","Phiên","Trạng thái","Thao tác"],
+    rows.map(r=>[r.name,n(r.score),n(r.durationMs/1000)+" giây",date(r.completedAt),r.id,statuses[r.status],
+      actionButtons("scores",r,[r.status==="hidden" ? "restore" : "hide"])]));
+  if (section==="rejected-sessions") return table(["Phiên","Người chơi","Lý do đã ghi","Hoàn thành"],
+    rows.map(r=>[r.id,r.playerId,r.reason,date(r.completedAt)]));
+  return table(["Thời điểm","Quản trị viên","Hành động","Đối tượng","Lý do","Thay đổi"],
+    rows.map(r=>[date(r.createdAt),r.actor,actionNames[r.action],r.targetId,r.reason,r.beforeValue+" → "+r.afterValue]));
+}
+function select(label,name,choices) {
+  const container = node("label",label+" ");
+  const field = node("select");
+  field.name = name;
+  for (const [value,text] of choices) {
+    const option = node("option",text);
+    option.value = value;
+    field.append(option);
+  }
+  field.onchange = () => {page=1;load();};
+  container.append(field);
+  return container;
+}
+function filters() {
+  const form = node("form");
+  form.id = "filters";
+  form.onsubmit = event => {event.preventDefault();page=1;load();};
+  if (section==="overview") form.append(select("Kỳ biểu đồ","days",[["7","7 ngày"],["30","30 ngày"]]));
+  if (section==="scores") form.append(select("Trạng thái","status",[["verified","Đã xác minh"],["hidden","Đã ẩn"]]));
+  if (section==="players") {
+    const label = node("label","Mã hoặc biệt danh ");
+    const input = node("input");
+    input.name = "q";
+    input.maxLength = 32;
+    label.append(input);
+    form.append(label,node("button","Tìm kiếm"),
+      select("Trạng thái","filter",[["all","Tất cả"],["active","Hoạt động trong 7 ngày"],["banned","Đã khóa"]]),
+      select("Sắp xếp","sort",[["activity","Hoạt động gần nhất"],["best","Điểm cao nhất"]]));
+  }
+  el("filters").replaceWith(form);
+}
+async function load(message = "") {
+  const request = ++seq;
+  el("status").textContent = "Đang tải "+pages[section].toLowerCase()+"…";
+  el("pagination").hidden = true;
+  el("content").replaceChildren();
+  const params = new URLSearchParams(new FormData(el("filters")));
+  params.set("page",page);
+  try {
+    const result = await api(section+"?"+params);
+    if (request!==seq) return;
+    el("content").replaceChildren(...(section==="overview" ? overview(result) : [listing(result.rows)]));
+    el("pagination").hidden = section==="overview";
+    el("pageLabel").textContent = "Trang "+page;
+    el("prev").disabled = page<=1;
+    el("next").disabled = !result.hasMore;
+    el("status").textContent = message;
+  } catch (error) { if (request===seq) el("status").textContent = error.message; }
+}
+function show(pageName) {
+  section = pageName;
+  page = 1;
+  for (const button of el("sections").querySelectorAll("button"))
+    button.setAttribute("aria-pressed",String(button.dataset.page===section));
+  filters();
+  load();
+}
+el("sections").onclick = event => { if (event.target.dataset.page) show(event.target.dataset.page); };
+el("prev").onclick = () => {--page;load();};
+el("next").onclick = () => {++page;load();};
+el("cancel").onclick = () => el("actionDialog").close();
+el("actionDialog").oncancel = event => { if (el("submit").disabled) event.preventDefault(); };
+el("actionForm").onsubmit = async event => {
+  event.preventDefault();
+  if (el("submit").disabled) return;
+  const {path,requestId,action} = mutation;
+  const payload = {requestId,reason:el("reason").value};
+  if (action==="rename") payload.name = el("newName").value;
+  for (const id of ["submit","cancel","reason","newName"]) el(id).disabled = true;
+  el("actionStatus").textContent = "Đang lưu…";
+  try {
+    const result = await api(path,payload);
+    el("actionDialog").close();
+    load(result.changed ? "Đã lưu thao tác." : "Đối tượng đã có trạng thái yêu cầu.");
+  } catch (error) { el("actionStatus").textContent = error.message; }
+  finally { for (const id of ["submit","cancel","reason","newName"]) el(id).disabled = false; }
+};
+show("overview");

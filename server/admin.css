@@ -1,0 +1,34 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #101827; color: #edf2f8; font: 16px/1.45 system-ui, sans-serif }
+header { padding: 20px max(20px, calc((100% - 1120px)/2)); background: #192338; border-bottom: 1px solid #354157 }
+header a { color: #fad684; text-decoration: none; font-weight: 650 }
+h1 { margin: 2px 0 0; font-size: 1.8rem }
+h2 { font-size: 1.25rem }
+main { max-width: 1160px; margin: auto; padding: 20px }
+nav, #filters, .actions, #pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 8px }
+#filters:not(:empty), #pagination { margin-top: 18px }
+button, input, select, textarea { font: inherit; border: 1px solid #596680; color: inherit; background: #26344e; border-radius: 7px; min-height: 42px; padding: 7px 10px; max-width: 100% }
+button { cursor: pointer }
+button[aria-pressed=true], #submit { color: #221a17; background: #fad684; border-color: #fad684 }
+button:disabled { opacity: .5; cursor: default }
+:focus-visible { outline: 2px solid #ffd177; outline-offset: 2px }
+[hidden] { display: none !important }
+.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(205px,100%),1fr)); gap: 10px }
+.metric { background: #192338; border: 1px solid #354157; border-radius: 8px; padding: 12px }
+.metric dt { color: #bdcbe0; font-size: .94rem }
+.metric dd { margin: 3px 0 0; font-size: 1.35rem; font-weight: 700 }
+.table-frame { overflow: auto; border: 1px solid #354157; border-radius: 8px }
+table { width: 100%; border-collapse: collapse; text-align: left }
+th, td { padding: 10px 12px; border-bottom: 1px solid #354157; overflow-wrap: anywhere }
+th { background: #192338 }
+td button { margin: 2px; white-space: nowrap }
+details { margin: 9px 0 }
+summary { cursor: pointer }
+meter { width: min(220px,100%); vertical-align: middle }
+dialog { background: #192338; color: #edf2f8; border: 1px solid #596680; border-radius: 12px; width: min(460px,calc(100% - 24px)); overflow: auto }
+dialog::backdrop { background: #050b14bb }
+dialog input, dialog textarea { display: block; width: 100%; margin: 5px 0 12px }
+@media(max-width:600px) {
+  main { padding: 12px }
+  th, td { padding: 7px }
+}

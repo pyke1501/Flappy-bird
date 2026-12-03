@@ -1,0 +1,26 @@
+
+{
+    "name": "flappy-bird",
+    "pages_build_output_dir": "./web-build",
+    "compatibility_date": "2026-01-01",
+    "d1_databases": [
+        {
+            "binding": "DB",
+            "database_name": "flappy-bird-production",
+            "database_id": "d5bfab2e-894b-47c2-924b-ef8097da14c4",
+            "migrations_dir": "./migrations"
+        }
+    ],
+    "env": {
+        "preview": {
+            "d1_databases": [
+                {
+                    "binding": "DB",
+                    "database_name": "flappy-bird-preview",
+                    "database_id": "061d087a-1043-43da-9a97-3e764ba98e91",
+                    "migrations_dir": "./migrations"
+                }
+            ]
+        }
+    }
+}
