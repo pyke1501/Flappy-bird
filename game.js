@@ -10,7 +10,9 @@
   const closeLeaderboardBtn = document.getElementById("closeLeaderboardBtn");
   const clearLeaderboardBtn = document.getElementById("clearLeaderboardBtn");
   const leaderboardList = document.getElementById("leaderboardList");
-  document.body.append(leaderboardModal);
+  const cabinet = canvas.closest(".cabinet");
+  const playAgain = document.getElementById("playAgain");
+  const skinsBtn = document.getElementById("skinsBtn");
   const missionsBtn = document.getElementById("missionsBtn");
   const missionsDialog = document.getElementById("missionsDialog");
   const closeMissionsBtn = document.getElementById("closeMissionsBtn");
@@ -73,6 +75,7 @@
   let lastTime = 0;
   let noticeTimer;
   let skinCategory = "pipe";
+  let skinShop = false;
   const selections = {
     bird: loadSelection("bird"),
     pipe: loadSelection("pipe"),
@@ -167,6 +170,7 @@
   function renderMissions() {
     const progressScore = Foundation.progress();
     missionsBest.textContent = `Tiến độ một lượt · ${progressScore} cột`;
+    document.getElementById("classicColors").hidden = !skinShop || skinCategory!=="bird";
     for (const button of skinCategories.querySelectorAll("button")) {
       button.setAttribute("aria-pressed", String(button.dataset.category === skinCategory));
     }
@@ -183,11 +187,11 @@
       title.textContent = name;
       const progress = document.createElement("p");
       progress.className = "mission-progress";
-      progress.textContent = threshold ? `${unlocked ? threshold : Math.min(progressScore, threshold)}/${threshold} cột` : "Có sẵn";
+      progress.textContent = threshold ? `${unlocked ? "Đã mở · " : "Chưa mở · "}${unlocked ? threshold : Math.min(progressScore, threshold)}/${threshold} cột` : "Có sẵn";
       details.append(title, progress);
       row.append(drawSkinPreview(type, choice, theme), details);
 
-      if (unlocked) {
+      if (unlocked && skinShop) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "mission-action";
@@ -198,7 +202,7 @@
           updateEquippedSkin(type);
         });
         row.append(button);
-      } else {
+      } else if (!unlocked) {
         row.classList.add("is-locked");
       }
       missionsList.append(row);
@@ -325,17 +329,23 @@
   }
 
   function isLeaderboardOpen() {
-    return !leaderboardModal.classList.contains("hidden");
+    return leaderboardModal.open;
+  }
+
+  function canOpenMenu() {
+    return (state===STATE.READY || state===STATE.GAME_OVER) &&
+      !missionsDialog.open && !Foundation.isOpen() && !isLeaderboardOpen();
   }
 
   function openLeaderboard() {
+    if (!canOpenMenu()) return;
     renderLeaderboard();
-    leaderboardModal.classList.remove("hidden");
+    leaderboardModal.showModal();
     Online.show();
   }
 
   function closeLeaderboard() {
-    leaderboardModal.classList.add("hidden");
+    leaderboardModal.close();
   }
 
   function updateMuteButton() {
@@ -344,28 +354,28 @@
   }
 
   // Toolbar & modal events
-  document.getElementById("economyHud").onclick=()=>{
-    if (state===STATE.PLAYING || state===STATE.DYING || missionsDialog.open) return;
-    closeLeaderboard();Foundation.open("wallet");
-  };
   document.getElementById("profileBtn").addEventListener("click",()=>{
-    if (state===STATE.PLAYING || state===STATE.DYING || missionsDialog.open) return;
-    closeLeaderboard();
-    Foundation.open();
+    if (canOpenMenu()) Foundation.open();
   });
   colorButtons.forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       equip("bird", btn.dataset.color);
-      btn.blur();
+      updateEquippedSkin("bird");
     });
   });
 
-  missionsBtn.addEventListener("click", () => {
-    closeLeaderboard();
+  function openSkins(shop) {
+    if (!canOpenMenu()) return;
+    skinShop=shop;
+    skinCategory=shop?"bird":"pipe";
+    document.getElementById("missionsTitle").textContent=shop?"Kho Skin":"Nhiệm vụ";
+    document.getElementById("missionsDescription").textContent=shop?"Xem trước và trang bị skin đã mở khóa.":"Vượt các mốc trong một lượt chơi để mở khóa skin.";
     renderMissions();
     missionsDialog.showModal();
-  });
+  }
+  missionsBtn.onclick=()=>openSkins(false);
+  skinsBtn.onclick=()=>openSkins(true);
   closeMissionsBtn.addEventListener("click", () => missionsDialog.close());
   skinCategories.addEventListener("click", (event) => {
     const category = event.target.dataset.category;
@@ -381,17 +391,10 @@
     } catch (_) {}
   });
 
-  playerNameInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === "Escape") {
-      playerNameInput.blur();
-    }
-  });
-
   leaderboardBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     if (isLeaderboardOpen()) closeLeaderboard();
     else openLeaderboard();
-    leaderboardBtn.blur();
   });
 
   closeLeaderboardBtn.addEventListener("click", () => {
@@ -446,14 +449,15 @@
     });
   }
 
-  function flap() {
+  function flap(forceOffline = false) {
     if (missionsDialog.open || Foundation.isOpen() || isLeaderboardOpen()) return;
 
     if (state === STATE.READY) {
+      onlineTicket = Online.take(forceOffline);
+      if (onlineTicket===undefined) return;
       state = STATE.PLAYING;
       bird.vy = FLAP_VELOCITY;
       sound.playFlap();
-      onlineTicket = Online.take();
       flight = onlineTicket ? Flight.create(onlineTicket.seed) : null;
       if (flight) {
         bird.y = flight.y;
@@ -479,6 +483,8 @@
       resetGame();
     }
   }
+  document.getElementById("startOffline").onclick=()=>flap(true);
+  playAgain.onclick=()=>{flap();if(state===STATE.READY)canvas.focus({preventScroll:true});};
 
   function triggerCrash(hitGroundDirectly) {
     if (state === STATE.DYING || state === STATE.GAME_OVER) return;
@@ -505,23 +511,15 @@
 
   // Input handlers
   window.addEventListener("keydown", (e) => {
-    if (missionsDialog.open || Foundation.isOpen() || document.activeElement === playerNameInput ||
-      document.activeElement === document.getElementById("profileBtn") || document.activeElement?.closest(".economy-strip")) return;
-
-    if (e.code === "Escape" && isLeaderboardOpen()) {
-      e.preventDefault();
-      closeLeaderboard();
-      return;
-    }
+    if (missionsDialog.open || Foundation.isOpen() || isLeaderboardOpen() ||
+      e.target.closest?.("button, input, select, textarea, summary")) return;
 
     if (e.code === "KeyL") {
       e.preventDefault();
-      if (isLeaderboardOpen()) closeLeaderboard();
-      else openLeaderboard();
+      openLeaderboard();
       return;
     }
 
-    if (isLeaderboardOpen()) return;
     if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
       e.preventDefault();
       if (!e.repeat) flap();
@@ -1128,7 +1126,7 @@
     ctx.lineWidth = 2;
     ctx.strokeRect(panelX + 4, panelY + 4, panelW - 8, panelH - 8);
 
-    ctx.fillStyle = "#b5894c";
+    ctx.fillStyle = "#543847";
     ctx.font = `bold 11px ${gameFont}`;
     ctx.textAlign = "center";
     ctx.fillText("MEDAL", panelX + 48, panelY + 24);
@@ -1155,12 +1153,12 @@
     }
 
     ctx.textAlign = "right";
-    ctx.fillStyle = "#b5894c";
+    ctx.fillStyle = "#543847";
     ctx.font = `bold 11px ${gameFont}`;
     ctx.fillText("SCORE", panelX + panelW - 18, panelY + 24);
     drawOutlinedText(String(score), panelX + panelW - 18, panelY + 44, 22, "#ffffff", "right");
 
-    ctx.fillStyle = "#b5894c";
+    ctx.fillStyle = "#543847";
     ctx.font = `bold 11px ${gameFont}`;
     ctx.fillText("BEST", panelX + panelW - 18, panelY + 72);
     drawOutlinedText(String(bestScore), panelX + panelW - 18, panelY + 93, 22, "#ffffff", "right");
@@ -1174,20 +1172,6 @@
       ctx.fillText("NEW", panelX + panelW - 73, panelY + 73);
     }
 
-    const btnW = 136;
-    const btnH = 40;
-    const btnX = WIDTH / 2 - btnW / 2;
-    const btnY = panelY + panelH + 22;
-
-    ctx.fillStyle = "#f97316";
-    ctx.strokeStyle = "#543847";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.roundRect(btnX, btnY, btnW, btnH, 8);
-    ctx.fill();
-    ctx.stroke();
-
-    drawOutlinedText("PLAY AGAIN", WIDTH / 2, btnY + btnH / 2 + 1, 16, "#ffffff");
     ctx.restore();
   }
 
@@ -1227,6 +1211,7 @@
     const dt = elapsedMs / (1000 / 60);
 
     if (!missionsDialog.open) update(dt);
+    if (cabinet.dataset.phase!==state) cabinet.dataset.phase=state;
     render();
     requestAnimationFrame(gameLoop);
   }

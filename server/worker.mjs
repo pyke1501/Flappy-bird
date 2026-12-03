@@ -114,7 +114,7 @@ async function handle(req,env) {
     const expires = now+15*60000;
     await db.prepare("INSERT INTO game_sessions(id,player_id,seed,game_version,started_at,expires_at) VALUES(?,?,?,?,?,?)")
       .bind(session,player.id,seed,Flight.version,now,expires).run();
-    return json({session,seed,expires,version:Flight.version},201);
+    return json({session,seed,expires,lifetimeMs:expires-now,version:Flight.version},201);
   }
   if (path === "/api/game/finish" && method === "POST") {
     await rate(db,"finish:"+player.id,now,30);
@@ -122,6 +122,7 @@ async function handle(req,env) {
     const run = await db.prepare("SELECT * FROM game_sessions WHERE id=? AND player_id=?").bind(body.session,player.id).first();
     check(run,404,"Không tìm thấy phiên");
     if(run.status==="verified") await db.prepare("UPDATE economy_settlements SET retries=retries+1 WHERE session_id=?").bind(run.id).run();
+    check(run.status!=="rejected",422,"Replay không hợp lệ");
     check(run.status==="open",409,"Phiên đã kết thúc");
     check(run.expires_at>=now && run.game_version===Flight.version,410,"Phiên đã hết hạn");
     check(Object.keys(body).every(key=>["session","ticks","flaps","score"].includes(key)),400,"Trường kết quả không hợp lệ");

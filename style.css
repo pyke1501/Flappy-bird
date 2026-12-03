@@ -24,7 +24,7 @@ button, input, select, dialog {
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   justify-items: center;
   gap: 8px;
   padding: 8px;
@@ -32,30 +32,10 @@ button, input, select, dialog {
     max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
 }
 
-.toolbar {
-  width: min(100%, 392px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  background: rgba(15, 23, 42, 0.85);
-  border: 2px solid #334155;
-  border-radius: 12px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
-}
-
 .color-picker {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.toolbar-label {
-  font-size: 12px;
-  font-weight: bold;
-  color: #cbd5e1;
-  margin-right: 2px;
 }
 
 .color-dot {
@@ -82,52 +62,6 @@ button, input, select, dialog {
   transform: scale(1.12);
 }
 
-.toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.player-input {
-  width: 96px;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid #475569;
-  background: #1e293b;
-  color: #f8fafc;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: bold;
-  outline: none;
-  user-select: text;
-  -webkit-user-select: text;
-}
-
-.player-input:focus {
-  border-color: #f97316;
-}
-
-.icon-btn {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 28px;
-  border: 2px solid #543847;
-  border-radius: 7px;
-  background: #ded895;
-  color: #543847;
-  font-size: 14px;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  box-shadow: 0 2px 0 #543847;
-}
-
-.icon-btn:active {
-  transform: translateY(2px);
-  box-shadow: none;
-}
-
 .play-area {
   display: grid;
   place-items: center;
@@ -138,9 +72,12 @@ button, input, select, dialog {
 
 .cabinet {
   --frame-border: 6px;
+  --arcade-size: clamp(16px, 16cqw, 44px);
+  --arcade-gap: clamp(2px, 1.5cqw, 6px);
+  container-type: inline-size;
   position: relative;
-  width: min(100%, calc((100vh - 86px) * 0.5625 + 12px));
-  /* Fit the 9:16 canvas inside the height left by the toolbar. */
+  width: min(100%, calc((100vh - 16px) * 0.5625));
+  /* Fit the 9:16 canvas inside the available viewport. */
   width: min(100%, calc(max(0px, 100cqh - 2 * var(--frame-border)) * 0.5625 + 2 * var(--frame-border)));
   border: var(--frame-border) solid #334155;
   border-radius: 16px;
@@ -165,17 +102,14 @@ button, input, select, dialog {
   -webkit-tap-highlight-color: transparent;
 }
 
-.mute-btn {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 34px;
-  height: 34px;
+.arcade-btn {
+  width: var(--arcade-size);
+  height: var(--arcade-size);
   border: 2px solid #543847;
   border-radius: 8px;
-  background: rgba(222, 216, 149, 0.92);
+  background: #FBF5CD;
   color: #543847;
-  font-size: 16px;
+  font-size: clamp(9px, 8cqw, 19px);
   line-height: 1;
   display: grid;
   place-items: center;
@@ -184,9 +118,67 @@ button, input, select, dialog {
   transition: transform 0.08s ease;
 }
 
-.mute-btn:active {
+.arcade-btn:active {
   transform: translateY(2px);
   box-shadow: none;
+}
+
+[hidden] { display: none !important; }
+#gameMenu, .mute-btn { position: absolute; top: var(--arcade-gap); }
+#gameMenu { left: var(--arcade-gap); display: flex; gap: var(--arcade-gap); }
+.mute-btn { right: var(--arcade-gap); }
+.arcade-btn:hover { background: #fff0af; }
+.arcade-btn:focus-visible, #playAgain:focus-visible, #gameCanvas:focus-visible {
+  outline: 2px solid #181F32;
+  outline-offset: -3px;
+}
+.cabinet:is([data-phase="PLAYING"],[data-phase="DYING"]) :is(#gameMenu,.game-toast,.start-message,#rewardNotice) { display: none; }
+.cabinet:not([data-phase="GAME_OVER"]) :is(#playAgain,#runReward) { display: none; }
+.cabinet:not([data-phase="READY"]) .start-message { display: none; }
+.start-message, .game-toast, #runReward, #playAgain {
+  position: absolute;
+  color: #172033;
+  background: #FBF5CD;
+  border: 2px solid #543847;
+  border-radius: 8px;
+  font-size: clamp(9px, 4.4cqw, 15px);
+  line-height: 1.35;
+  text-align: center;
+}
+#playAgain {
+  top: 55.86%;
+  left: 26.4%;
+  width: 47.2%;
+  height: 7.82%;
+  background: #F97316;
+  font-weight: 900;
+  cursor: pointer;
+}
+#playAgain:hover { background: #fb923c; }
+#runReward {
+  inset: 66% 5% auto;
+  max-height: 30%;
+  overflow: auto;
+  padding: 4px 6px;
+}
+#runReward summary { cursor: pointer; font-weight: 700; }
+#rewardLines { margin-block: 4px; }
+.start-message, .game-toast { padding: 6px; inset-inline: 5%; overflow: auto; }
+.start-message { bottom: 6%; max-height: 28%; }
+.start-message:has(#onlineStartStatus:empty):has(#startOffline[hidden]) { display: none; }
+.game-toast { top: calc(var(--arcade-size) + 3 * var(--arcade-gap)); max-height: 26%; }
+.game-toast button, .start-message button, #runReward button { margin: 2px; padding: 3px 6px; color: #172033; cursor: pointer; }
+.color-picker { margin-block: 12px; }
+.color-dot { width: 36px; height: 36px; }
+.cabinet .missions-dialog {
+  max-width: calc(100cqw - 12px);
+  max-height: min(calc(100dvh - 24px), calc(100cqw * 512 / 288 - 12px));
+  line-height: 1.4;
+}
+.cabinet .modal-header { position: sticky; top: -16px; z-index: 1; background: inherit; }
+@media (max-height: 470px) and (orientation: landscape) {
+  .arcade-btn { border-radius: 5px; border-width: 1px; }
+  .cabinet .missions-dialog { max-width: none; max-height: calc(100dvh - 24px); }
 }
 
 .reward-notice {
@@ -342,39 +334,7 @@ button, input, select, dialog {
   }
 }
 
-@media (max-width: 380px) {
-  .toolbar {
-    gap: 5px;
-    padding-inline: 6px;
-  }
-
-  .color-picker,
-  .toolbar-actions {
-    gap: 4px;
-  }
-
-  .player-input {
-    width: 65px;
-  }
-}
-
-/* Modal Leaderboard */
-.modal {
-  position: absolute;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.72);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  z-index: 20;
-  line-height: 1.4;
-}
-
-.modal.hidden {
-  display: none;
-}
-
+/* Bảng xếp hạng */
 .modal-card {
   width: 100%;
   max-height: 90%;
@@ -488,7 +448,9 @@ button, input, select, dialog {
 }
 
 #leaderboardModal { position: fixed; padding: 10px; line-height: 1.35; }
-#leaderboardModal .modal-card { width: min(100%, 420px); max-height: 92dvh; overflow-y: auto; }
+#leaderboardModal { padding: 0; border: 0; }
+#leaderboardModal .modal-card { max-height: none; background: #FBF5CD; color: #172033; }
+#leaderboardModal .modal-header { top: 0; background: #FBF5CD; }
 #leaderboardModal [hidden] { display: none; }
 .board-controls { display: flex; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
 .board-controls button, .board-controls select {
@@ -506,7 +468,6 @@ button, input, select, dialog {
 #onlineRows { list-style: none; max-height: 38dvh; overflow: auto; }
 #onlineRows li, #onlineStatus { padding: 5px; font-size: 14px; }
 #onlineRows .mine { background: #fff2ac; font-weight: bold; }
-.online-record { opacity: 0; bottom: 50px; }
 
 
 /* Player profile */
@@ -629,13 +590,6 @@ button, input, select, dialog {
 .profile-secret { border-radius: 7px; padding: 7px; }
 .profile-secret p { color: var(--profile-card-warning); }
 .profile-secret code { font-weight: 650; }
-@media (max-width: 340px) {
-  .toolbar-label { display: none; }
-}
-.economy-strip { max-width:100%; text-align:center; padding:2px 8px; font:600 .85rem/1.45 system-ui,sans-serif; background:#181F32; color:#F8FAFC; border-radius:8px; overflow-wrap:anywhere; }
-.economy-strip button { font:inherit; color:#172033; background:#FBF5CD; border:1px solid #475569; padding:4px 9px; border-radius:6px; cursor:pointer; }
-#hudProgress { margin-inline-start:8px; }
-#runReward summary { cursor:pointer; }
+#hudProgress { margin-inline-start: 6px; }
 #levelRules { white-space:pre-line; }
 #levelProgress { width:100%; accent-color:#166534; }
-@media(max-width:480px) { #hudProgress {display:none;} }

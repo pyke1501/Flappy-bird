@@ -38,6 +38,23 @@ test("shared flight simulation and bounded replays",()=>{
   assert.equal(Flight.verify(1,36001,[]),null);
   assert.equal(Flight.verify(1,50,[4,4]),null);
 });
+test("fixed-step recording survives refresh rates, throttling and a background timestamp gap",()=>{
+  const recording=replay(1234,10);
+  for(const interval of [1000/60,1000/120,1000/144,1000/30,90]){
+    const run=Flight.create(1234);
+    let remainder=0,frame=0,next=0;
+    while(!run.crash){
+      remainder+=Math.min(++frame===120?5000:interval,50)/(1000/60);
+      while(remainder>=1 && !run.crash) {
+        if(recording.flaps[next]===run.ticks){run.vy=-4.6;next++;}
+        remainder--;Flight.step(run);
+      }
+    }
+    assert.equal(run.ticks,recording.ticks);
+    assert.equal(run.score,recording.score);
+    assert.equal(Flight.verify(1234,run.ticks,recording.flaps),recording.score);
+  }
+});
 test("Ho Chi Minh day and Monday boundaries",()=>{
   const boundary=Date.parse("2026-12-06T17:00:00Z");
   assert.equal(periodStart("weekly",boundary),boundary);

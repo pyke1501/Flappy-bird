@@ -53,25 +53,23 @@ const Economy = (() => {
       if(value) accept(code,value);
       if(!active() || !reward) return;
       const up=reward.newLevel>reward.previousLevel;
-      message((up?"LEVEL UP! LV "+reward.newLevel+" · ":"Phần thưởng đã xác minh · ")+"+"+format(reward.totalCoins)+" xu · +"+format(reward.xp)+" XP");
+      message((up?"LEVEL UP! LV "+reward.newLevel+" · ":"")+"Điểm online đã được lưu · "+format(reward.score)+" điểm · +"+format(reward.totalCoins)+" xu · +"+format(reward.xp)+" XP");
       el("rewardLines").textContent=reward.entries.filter(e=>e.coins || e.xp).map(e=>labels[e.kind]+(e.threshold?" "+e.threshold:"")+" +"+format(e.coins)+" xu").join(" · ")+
         (value?" · "+value.titleName+" · "+value.currentLevelXp+"/"+value.nextLevelXp+" XP":"");
       el("rewardRetry").hidden=true;
     }
     function failed(error,retry) {
       if(!active()) return;
-      message(error?.status===422?"Không thể xác minh phần thưởng của lượt chơi này.":"Chưa xác định kết quả · Kiểm tra lại khi có mạng.");
-      el("rewardRetry").hidden=error?.status===422;
-      el("rewardRetry").onclick=async()=>{
-        try {
-          const existing=await Online.api("economy/settlements/"+ticket.session,"GET",undefined,code);
-          confirmed(existing,await Online.api("economy/me","GET",undefined,code));
-        } catch(e) {
-          if(e.status===404 && ticket.expires>Date.now() && active()) await retry();
-        }
-      };
+      if(error.status===422) message("Điểm online chưa được xác minh.");
+      else if(!error.status) message("Mất kết nối hoặc quá thời gian phản hồi · Đang chờ xác nhận.");
+      else if(retry) message("Chưa xác định kết quả online · Có thể kiểm tra lại.");
+      else message("Không thể lưu kết quả online. Điểm đã lưu trên thiết bị.");
+      el("rewardRetry").hidden=!retry;
+      el("rewardRetry").onclick=retry || null;
+      if(retry) el("runReward").open=true;
     }
-    return {confirmed,failed,active,code};
+    function retrying() {if(active()){message("Đang kiểm tra và thử gửi lại kết quả…");el("rewardRetry").hidden=true;}}
+    return {confirmed,failed,retrying,active,code};
   }
   async function panel(tab,active) {
     let data,offline=false;

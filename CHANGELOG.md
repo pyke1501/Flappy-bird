@@ -1,5 +1,16 @@
 # Nhật ký thay đổi
 
+## v1.2.2
+
+- Đưa Hồ sơ, Kho Skin, Bảng xếp hạng, Nhiệm vụ và nút âm thanh vào khung game. Khi đang bay chỉ giữ nút âm thanh và điểm.
+- Chuyển chỉnh biệt danh và tiến trình online vào Hồ sơ, màu chim và trang bị vào Kho Skin. Game Over hiển thị xu, XP và trạng thái xác minh cạnh nút chơi lại.
+- Thêm kiểm thử bố cục dọc/ngang, focus khi đóng modal và ngăn thao tác trong modal kích hoạt game.
+
+## v1.2.1
+
+- Chờ phiên ghi điểm sẵn sàng khi bấm chơi online. Kiểm tra tuổi phiên dựa trên thời gian thực đã trôi qua trong trình duyệt.
+- Tự tra lại kết quả sau khi mất phản hồi hoặc kết nối trở lại. Lượt sau có thể bắt đầu trong khi lượt trước đang được xác nhận. Game Over hiển thị trạng thái ghi điểm.
+
 ## Flappy Bird v1.2 Economy Update
 
 - Thêm ví xu, XP, Level, tám danh hiệu, thưởng kỷ lục, các mốc điểm và cấp. Quà tri ân dựa trên thành tích online đã xác minh.

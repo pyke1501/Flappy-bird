@@ -239,7 +239,7 @@ const Foundation = (() => {
       ["Tham gia",date(profile.joinedAt)],
       ...profile.economy ? [["Số dư",number(profile.economy.balance)+" xu"],["Cấp độ","LV "+profile.economy.level+" · "+profile.economy.titleName],
         ["Tổng XP",number(profile.economy.totalXp)]] : [],
-      ...statRows(profile.stats).slice(0,5),
+      ...statRows(profile.stats).slice(0,5).map(([label,value])=>[label==="Điểm cao nhất" ? "Kỷ lục online" : label,value]),
       ...[["Hạng hôm nay","daily"],["Hạng tuần này","weekly"],["Hạng mọi thời đại","all"]]
         .map(([label,key])=>[label,profile.ranks[key] ? "#"+profile.ranks[key] : "—"]),
       ["Khôi phục",profile.recoveryConfigured ? "Đã thiết lập" : "Chưa thiết lập"]
@@ -363,6 +363,7 @@ const Foundation = (() => {
     el("recoveryOnce").hidden = true;
   }
   el("profileClose").onclick = () => { if (!switching) dialog.close(); };
+  el("economyHud").onclick = () => {tab="wallet";void render();};
   for (const [id,delta] of [["walletPrev",-1],["walletNext",1],["ledgerFilter",0]]) {
     el(id)[delta===0?"onchange":"onclick"]=()=>{Economy.setPage(delta);void render();};
   }
@@ -393,6 +394,7 @@ const Foundation = (() => {
     return runAction(el("profileRename"),async ()=>{
       const result = await Online.api("players/me","PATCH",{name:el("profileName").value},owner);
       el("playerNameInput").value = result.name;
+      el("playerNameInput").dispatchEvent(new Event("input"));
       await render("Đã đổi biệt danh.");
     });
   };

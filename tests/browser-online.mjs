@@ -9,7 +9,9 @@ import {database,serve} from "./local-runtime.mjs";
 import {checkProfileText,profileContrast,profileScreenshots} from "./profile-contrast.mjs";
 const profilePreview = process.env.TEST_PROFILE_PREVIEW === "1";
 const economyPreview=process.env.TEST_ECONOMY_PREVIEW==="1";
-const external = economyPreview || profilePreview || process.env.TEST_FOUNDATION_PREVIEW === "1";
+const uiBaseline=process.env.UI_BASELINE==="1";
+const reproduceHighscore=process.env.REPRODUCE_HIGHSCORE_V12==="1";
+const external = uiBaseline || reproduceHighscore || economyPreview || profilePreview || process.env.TEST_FOUNDATION_PREVIEW === "1";
 const admin = external ? {} : {ADMIN_AUTH_MODE:"access",ADMIN_HOST:"flappy-admin.test",ACCESS_ISSUER:"https://browser-test.cloudflareaccess.com",
   ACCESS_AUD:"browser-local",ADMIN_EMAILS:"test-admin@example.test"};
 const {server,DB}=serve(admin);
@@ -90,11 +92,54 @@ function seedExtraScore() {
     .run(session,player.id,now);
 }
 async function capture(client,name) {
-  if(!process.env.ECONOMY_SCREENSHOTS)return;
-  const folder="artifacts/economy-v12";
+  if(!process.env.ECONOMY_SCREENSHOTS && !process.env.UI_SCREENSHOTS)return;
+  const folder=process.env.UI_SCREENSHOTS ? "artifacts/ui-v122" : "artifacts/economy-v12";
   await mkdir(folder,{recursive:true});
   const {data}=await client.send("Page.captureScreenshot",{format:"png"});
   await writeFile(path.join(folder,name+".png"),Buffer.from(data,"base64"));
+}
+async function arcadeLayout(desktop,mobile) {
+  for(const [width,height] of [[320,568],[360,800],[390,844],[430,932],[768,1024],[1366,768],[1920,1080],[844,390],[568,320]]) {
+    await desktop.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<=768});
+    assert.ok(await desktop.evaluate(`(()=>{
+      const frame=gameCanvas.getBoundingClientRect();
+      const buttons=[...gameMenu.querySelectorAll('button'),muteBtn].map(b=>b.getBoundingClientRect());
+      return !document.querySelector('.toolbar,.economy-strip') &&
+        gameCanvas.width===288 && gameCanvas.height===512 && Math.abs(frame.width/frame.height-288/512)<0.002 &&
+        buttons.every((r,i)=>r.width>=${height>=568?43:16} && r.height>=${height>=568?43:16} &&
+          r.left>=frame.left && r.right<=frame.right && r.top>=frame.top &&
+          buttons.slice(0,i).every(prev=>prev.right<=r.left)) &&
+        document.documentElement.scrollWidth<=innerWidth && document.documentElement.scrollHeight<=innerHeight;
+    })()`),`${width}×${height} cabinet, buttons and canvas`);
+  }
+  await desktop.send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+  await capture(desktop,"after-desktop");await capture(mobile,"after-mobile");
+  const dismiss=async()=>{
+    await mobile.send("Input.dispatchKeyEvent",{type:"keyDown",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+    await mobile.send("Input.dispatchKeyEvent",{type:"keyUp",key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+  };
+  await mobile.evaluate("profileBtn.focus();profileBtn.click()");
+  await waitFor(()=>mobile.evaluate("profileDialog.open && !profileRename.disabled"));
+  await capture(mobile,"profile");
+  await mobile.evaluate("gameCanvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space'}));window.dispatchEvent(new KeyboardEvent('keydown',{code:'Enter'}))");
+  assert.equal(await mobile.evaluate("document.querySelector('.cabinet').dataset.phase"),"READY");
+  await dismiss();
+  await waitFor(()=>mobile.evaluate("!profileDialog.open && document.activeElement===profileBtn"));
+  await mobile.evaluate("skinsBtn.click()");
+  assert.ok(await mobile.evaluate("missionsDialog.open && missionsTitle.textContent==='Kho Skin' && !classicColors.hidden"));
+  await mobile.evaluate("classicColors.querySelector('[data-color=red]').click()");
+  assert.equal(await mobile.evaluate("classicColors.querySelector('[aria-pressed=true]').dataset.color"),"red");
+  await mobile.evaluate("missionsList.querySelector('[data-skin=yellow]').click()");
+  assert.equal(await mobile.evaluate("missionsList.querySelector('[aria-pressed=true]').dataset.skin"),"yellow");
+  await capture(mobile,"skins");await dismiss();
+  await mobile.evaluate("missionsBtn.click()");
+  assert.ok(await mobile.evaluate("missionsDialog.open && missionsTitle.textContent==='Nhiệm vụ' && classicColors.hidden"));
+  await capture(mobile,"missions");await dismiss();
+  await mobile.evaluate("leaderboardBtn.click()");
+  await waitFor(()=>mobile.evaluate("leaderboardModal.open && !onlineStatus.textContent.includes('Đang tải')"));
+  await dismiss();
+  assert.equal(await mobile.evaluate("!leaderboardModal.open && document.querySelector('.cabinet').dataset.phase==='READY'"),true);
+  console.log("Arcade layout fits seven portrait/desktop sizes and two landscape viewports. Dialog focus, mode, color, equipment and input isolation passed.");
 }
 async function legacyLevelFixture(client) {
   const fixture=database(false), raw=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
@@ -112,6 +157,15 @@ async function legacyLevelFixture(client) {
   const ticket=await client.evaluate("Online.api('game/start','POST',{})");
   fixture.sql.prepare("UPDATE game_sessions SET seed=1234,started_at=started_at-90000 WHERE id=?").run(ticket.session);
   await client.evaluate(`(async()=>{
+    const original=window.fetch;
+    window.fetch=async (url,...args)=>{
+      const response=await original(url,...args);
+      if(url==='/api/game/finish' && response.ok){
+        window.fetch=original;
+        throw new DOMException('Test dropped response after commit','TimeoutError');
+      }
+      return response;
+    };
     const sim=Flight.create(1234), flaps=[];
     while(!sim.crash && sim.ticks<3000){
       const pipe=sim.pipes.find(p=>p.x+52>56);
@@ -120,7 +174,10 @@ async function legacyLevelFixture(client) {
     }
     await Online.finish(${JSON.stringify(ticket)},sim.ticks,flaps);
   })()`);
+  await waitFor(()=>client.evaluate("rewardHeading.textContent.includes('quá thời gian')"));
   await waitFor(()=>client.evaluate("rewardHeading.textContent.includes('LEVEL UP! LV 2')"));
+  assert.equal(fixture.sql.prepare("SELECT COUNT(*) AS n FROM economy_settlements").get().n,1);
+  assert.equal(fixture.sql.prepare("SELECT COUNT(*) AS n FROM economy_transactions WHERE kind='LEVEL_UP_REWARD'").get().n,1);
   await client.evaluate("runReward.open=true");
   await capture(client,"local-level-up");
   assert.ok(await client.evaluate("rewardLines.textContent.includes('Tăng cấp')"));
@@ -128,46 +185,67 @@ async function legacyLevelFixture(client) {
   await client.send("Page.navigate",{url:origin});
   await waitFor(()=>client.evaluate("economyHud.textContent.includes('LV 2') && !economyHud.textContent.includes('Đã lưu')"));
   assert.equal(await client.evaluate("economyGift.hidden"),true);
-  console.log("Legacy snapshot, one-time notice, verified level-up and stale run response checks passed.");
+  console.log("Legacy snapshot, lost finish response after commit, settlement lookup, one level-up and stale run response checks passed.");
 }
 async function previewEconomy(a,b) {
   await a.send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
   for(const c of [a,b]){
+    await c.evaluate("Online.connect()");
+    await c.evaluate("fetch('/api/economy/me',{cache:'no-store'}).then(async r=>{if(!r.ok)throw Error('Initial wallet HTTP '+r.status)})");
     await waitFor(()=>c.evaluate("economyHud.textContent.includes('LV 1')"));
     const w=await c.evaluate("Online.api('economy/me')");
     assert.deepEqual([w.balance,w.totalXp,w.level],[0,0,1]);
   }
   await capture(a,"preview-desktop");await capture(b,"preview-mobile");
-  // Both isolated browser profiles are created by this test. Recovery codes stay in memory.
-  const code=await a.evaluate("Online.api('auth/recovery/create','POST',{}).then(r=>r.code)");
-  assert.ok(typeof code==="string");
-  await b.evaluate("Online.api('auth/recovery/restore','POST',{confirm:true,code:"+JSON.stringify(code)+"}).then(()=>true)");
-  await b.send("Page.navigate",{url:origin});
-  await waitFor(()=>b.evaluate("typeof Online!=='undefined' && economyHud.textContent.includes('LV 1')"));
-  const run=async c=>{
+  const run=async(c,target)=>{
     const replay=await c.evaluate(`(async()=>{
+      for(let attempt=0;attempt<12;attempt++){
       const ticket=await Online.api('game/start','POST',{});
       const game=Flight.create(ticket.seed),flaps=[];
-      while(!game.crash && game.ticks<2000){
+      while(!game.crash && game.ticks<8000){
         const pipe=game.pipes.find(p=>p.x+52>56);
-        if(game.score<1 && game.y>(pipe ? pipe.topHeight+64 : 185) && game.vy>0){flaps.push(game.ticks);game.vy=-4.6;}
+        if(game.score<${target} && game.y>(pipe ? pipe.topHeight+64 : 185) && game.vy>0){flaps.push(game.ticks);game.vy=-4.6;}
         Flight.step(game);
       }
-      return {session:ticket.session,ticks:game.ticks,flaps};
+      if(game.crash && game.score===${target})return {session:ticket.session,ticks:game.ticks,flaps};
+      }
+      throw Error('No seed reached the required score in the QA fixture');
     })()`);
     await delay(Math.ceil(replay.ticks*1000/60)+200);
     const result=await c.evaluate("Online.api('game/finish','POST',"+JSON.stringify(replay)+")");
     assert.ok(result.verified);
+    assert.equal(result.score,target);
     const retry=await c.evaluate("Online.api('game/finish','POST',"+JSON.stringify(replay)+").catch(e=>e.status)");
     assert.equal(retry,409);
     return result;
   };
-  const runs=await Promise.all([run(a),run(b)]);
-  assert.ok(runs.some(r=>r.score>0));
+  for(const c of [a,b]) {
+    await c.send("Network.enable");
+    await c.send("Network.setExtraHTTPHeaders",{headers:{"X-Flappy-QA":"v121-https"}});
+  }
+  const suffix=crypto.randomUUID().slice(0,8), names=["QA A "+suffix,"QA B "+suffix];
+  for(const [i,c] of [a,b].entries()) await c.evaluate("Online.api('players/me','PATCH',{name:"+JSON.stringify(names[i])+"})");
+  const independent=await Promise.all([run(a,10),run(b,25)]);
+  assert.deepEqual(independent.map(r=>[r.rewards.totalCoins,r.rewards.xp]),[[60,25],[150,55]]);
+  await a.evaluate("leaderboardBtn.click();refreshBoard.click()");
+  await waitFor(()=>a.evaluate("onlineRows.textContent.includes("+JSON.stringify(names[1]+" · 25")+")"));
+  await a.evaluate("closeLeaderboardBtn.click()");
+  const code=await a.evaluate("Online.api('auth/recovery/create','POST',{}).then(r=>r.code)");
+  assert.ok(typeof code==="string");
+  await b.evaluate("Online.api('auth/recovery/restore','POST',{confirm:true,code:"+JSON.stringify(code)+"}).then(()=>true)");
+  await b.send("Page.navigate",{url:origin});
+  await waitFor(()=>b.evaluate("typeof Online!=='undefined' && economyHud.textContent.includes('60 xu')"));
+  const shared=await run(b,25);
   const wallets=await Promise.all([a,b].map(c=>c.evaluate("Online.api('economy/me')")));
   assert.deepEqual(wallets[0],wallets[1]);
-  assert.equal(wallets[0].balance,runs.reduce((s,r)=>s+r.rewards.totalCoins,0));
-  assert.equal(wallets[0].totalXp,runs.reduce((s,r)=>s+r.rewards.xp,0));
+  assert.deepEqual([shared.rewards.totalCoins,wallets[0].balance,wallets[0].totalXp,wallets[0].level],[120,180,80,1]);
+  for(const [i,c] of [a,b].entries()) for(const period of ["daily","weekly","all"]){
+    const me=await c.evaluate("Online.api('leaderboard/me?period="+period+"').then(r=>r.me)");
+    assert.equal(me.score,25);
+    if(i===0 && period==="all") console.log("HTTPS start 201; verified scores 10/25; repeated finish 409; shared best 25, wallet 180 xu / 80 XP.");
+  }
+  await b.evaluate("profileBtn.click()");
+  await waitFor(()=>b.evaluate("!profileRename.disabled"));
   await b.evaluate("economyHud.click()");
   await waitFor(()=>b.evaluate("Boolean(walletHistory.children.length)"));
   await capture(b,"preview-wallet");
@@ -178,6 +256,49 @@ async function previewEconomy(a,b) {
   await waitFor(()=>b.evaluate("onlineStatus.textContent.includes('LV ')"));
   await a.evaluate("Online.api('auth/recovery/revoke','POST',{}).then(()=>true)");
   console.log("Preview HTTPS: two browser profiles, new wallet, recovery, concurrent verified finishes, idempotent retries, shared assets, ledger, level and board passed.");
+}
+
+async function delayedStartRegression(client) {
+  assert.ok(await client.evaluate(`(async()=>{
+    const original=window.fetch;
+    const originalNow=Date.now;
+    let release, started=0;
+    const gate=new Promise(resolve=>{release=resolve});
+    window.fetch=async (url,...args)=>{
+      if(url==='/api/game/start'){started++; await gate;}
+      return original(url,...args);
+    };
+    Online.changeIdentity('Fixture');
+    try {
+      gameCanvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+      await new Promise(resolve=>setTimeout(resolve,25));
+      if(started!==1 || !onlineStartStatus.textContent.includes('Đang kết nối'))return false;
+      release();
+      Date.now=()=>originalNow()+86400000;
+      await Online.prepare();
+      if(!onlineStartStatus.textContent.includes('Đã kết nối'))return false;
+      const ticket=Online.take();
+      return Boolean(ticket?.session && ticket.deadline>performance.now());
+    } finally {release();window.fetch=original;Date.now=originalNow;}
+  })()`));
+  console.log("Slow game/start: early input waits for a ticket; exactly one request; online ticket available after response.");
+}
+
+async function offlineReplayButton(client) {
+  await client.send("Network.emulateNetworkConditions",{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});
+  try {
+    await client.evaluate("gameCanvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
+    for(let run=0;run<2;run++){
+      await waitFor(()=>client.evaluate("document.querySelector('.cabinet').dataset.phase==='GAME_OVER' && rewardHeading.textContent.includes('Ngoại tuyến')"));
+      await delay(400);
+      await client.evaluate("playAgain.click()");
+      await waitFor(()=>client.evaluate("document.querySelector('.cabinet').dataset.phase==='READY' && runReward.hidden"));
+      if(run===0)await client.evaluate("gameCanvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
+    }
+  } finally {
+    await client.send("Network.emulateNetworkConditions",{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+  }
+  console.log("Two offline Game Over → Play Again cycles passed without online rewards.");
 }
 
 async function foundationFlow(a,b) {
@@ -207,8 +328,9 @@ async function foundationFlow(a,b) {
   const firstCodeB = await waitFor(()=>b.evaluate("profileCode.textContent.startsWith('FB-') && profileCode.textContent"));
   assert.notEqual(firstCodeB,playerCode);
   await tab(b,"stats");
-  await waitFor(()=>b.evaluate("profileHistory.textContent.includes('Chưa có lượt')"));
-  await checkProfileText(b,"empty history","#profileHistory li,#historyPrev,#historyNext");
+  await waitFor(()=>b.evaluate(external ? "profileHistory.textContent.includes('Chưa có lượt')" :
+    "profileHistory.querySelectorAll('li').length===1 && !profileHistory.textContent.includes('Chưa có lượt')"));
+  await checkProfileText(b,"history","#profileHistory li,#historyPrev,#historyNext");
   await tab(b,"security");
   await waitFor(()=>b.evaluate("recoveryState.textContent==='Chưa thiết lập'"));
   await checkProfileText(b,"unconfigured recovery","#recoveryState,#recoveryRevoke");
@@ -318,8 +440,32 @@ try {
   const a=await browser(false), b=await browser(true);
   const screenshotPhase = process.env.PROFILE_SCREENSHOTS;
   if (screenshotPhase) await profileScreenshots(a,b,waitFor,screenshotPhase);
-  if (screenshotPhase==="before") {
+  if(uiBaseline) {
+    await a.send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+    await capture(a,"before-desktop");await capture(b,"before-mobile");
+  } else if (screenshotPhase==="before") {
     console.log("Baseline screenshots captured.");
+  } else if(reproduceHighscore) {
+    const result=await a.evaluate(`(async()=>{
+      const original=fetch, requests=[];
+      let release;
+      const gate=new Promise(resolve=>release=resolve);
+      window.fetch=async(url,...args)=>{
+        if(url==='/api/game/start'){requests.push('start waiting');await gate;}
+        if(url==='/api/game/finish')requests.push('finish');
+        return original(url,...args);
+      };
+      try {
+        Online.changeIdentity('QA');
+        gameCanvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+        await new Promise(resolve=>setTimeout(resolve,4300));
+        return {requests,gameOver:!runReward.hidden,status:rewardHeading.textContent};
+      } finally {release();window.fetch=original;}
+    })()`);
+    assert.deepEqual(result.requests,["start waiting"]);
+    assert.equal(result.gameOver,true);
+    assert.match(result.status,/Ngoại tuyến/);
+    console.log("v1.2 reproduced with navigator online: "+JSON.stringify(result));
   } else if(economyPreview) {
     await previewEconomy(a,b);
   } else if (external) {
@@ -335,6 +481,7 @@ try {
     await foundationFlow(a,b);
     if (profilePreview) console.log("Preview frontend rendered with local API fixtures; D1 gameplay writes remained local.");
   } else {
+  await arcadeLayout(a,b);
   for (const client of [a,b]) {
     await client.evaluate("missionsBtn.click()");
     assert.equal(await client.evaluate("missionsTitle.textContent"),"Nhiệm vụ");
@@ -351,8 +498,16 @@ try {
   await waitFor(()=>DB.sql.prepare("SELECT COUNT(*) n FROM game_sessions").get().n===2);
   assert.equal(await a.evaluate("document.querySelector('#playerNameInput').value"),"Chim Việt");
   await a.evaluate("gameCanvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
+  await waitFor(()=>a.evaluate("document.querySelector('.cabinet').dataset.phase==='PLAYING'"));
+  assert.ok(await a.evaluate("getComputedStyle(gameMenu).display==='none' && muteBtn.getBoundingClientRect().width>0"));
+  await capture(a,"playing");
   await waitFor(()=>DB.sql.prepare("SELECT COUNT(*) n FROM scores").get().n===1);
   await waitFor(()=>a.evaluate("onlineRecord.textContent.includes('New Online Record')"));
+  await waitFor(()=>a.evaluate("document.querySelector('.cabinet').dataset.phase==='GAME_OVER'"));
+  assert.ok(await a.evaluate(`getComputedStyle(gameMenu).display==='flex' &&
+    rewardHeading.textContent.includes('Điểm online đã được lưu') && rewardHeading.textContent.includes('xu') &&
+    rewardHeading.textContent.includes('XP') && playAgain.getBoundingClientRect().bottom < runReward.getBoundingClientRect().top`));
+  await delay(450);
   await capture(a,"local-game-over");
   for(const client of [a,b]) {
     await client.evaluate("leaderboardBtn.click()");
@@ -390,6 +545,8 @@ try {
   assert.equal(DB.sql.prepare("SELECT COUNT(*) n FROM scores").get().n,1);
   console.log("Two Chrome profiles, responsive board, local history, skins, mute controls, verified crash and offline finish passed.");
   await b.send("Network.emulateNetworkConditions",{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});
+  await waitFor(()=>DB.sql.prepare("SELECT COUNT(*) n FROM scores").get().n===2);
+  console.log("Reconnection submitted only the interrupted online session. The offline run stayed local.");
   seedExtraScore();
   await foundationFlow(a,b);
   await adminBrowserFlow(b);
@@ -405,6 +562,8 @@ try {
   await waitFor(()=>b.evaluate("Boolean(document.querySelector('#login'))"));
   console.log("Password login, mobile layout, authenticated dashboard and logout passed.");
   await legacyLevelFixture(b);
+  await delayedStartRegression(b);
+  await offlineReplayButton(b);
   }
 } finally {
   for(const release of cleanup.reverse())release();

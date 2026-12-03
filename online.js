@@ -3,6 +3,11 @@ const Online = (() => {
   const panel = el("onlinePanel"), rows = el("onlineRows"), status = el("onlineStatus");
   const popup = el("leaderboardModal");
   let identity, ticket, preparing, requestNumber = 0, onlineTab = true, generation = 0;
+  const pending = new Set();
+  const startStatus = el("onlineStartStatus"), localStart = el("startOffline");
+  const onlineAvailable = () => navigator.onLine && location.protocol!=="file:";
+  const usable = value => value?.deadline > performance.now()+Flight.maxTicks*1000/60+30000 &&
+    value.version===Flight.version;
   async function api(path, method = "GET", data, owner) {
     if (!navigator.onLine || location.protocol === "file:") throw Error("Offline · Chỉ lưu điểm cá nhân");
     const response = await fetch("/api/"+path, {method, credentials:"same-origin", cache:"no-store",
@@ -33,20 +38,41 @@ const Online = (() => {
     return identity;
   }
   function prepare() {
-    if (preparing || ticket?.expires > Date.now()+60000) return;
+    if (!onlineAvailable() || preparing || usable(ticket)) return preparing;
     const started = generation;
-    preparing = connect().then(() => api("game/start","POST",{}))
-      .then(value => { if (started===generation) ticket=value; })
-      .catch(error => { if (started===generation && error.status===401) identity=null; })
+    const requestedAt = performance.now();
+    preparing = connect().then(() => started===generation ? api("game/start","POST",{}) : null)
+      .then(value => {
+        if (started!==generation || !value) return;
+        ticket={...value,deadline:requestedAt+value.lifetimeMs};
+        if (!usable(ticket)) throw Error("Phiên online chưa sẵn sàng");
+        if (startStatus.textContent) startStatus.textContent="Đã kết nối · Chạm hoặc nhấn Space để chơi.";
+        localStart.hidden=true;
+      })
+      .catch(error => {
+        if (started!==generation) return;
+        if (error.status===401) identity=null;
+        startStatus.textContent="Không thể mở lượt online. Thử lại hoặc chọn chơi ngoại tuyến.";
+        localStart.hidden=false;
+      })
       .finally(() => {if (started===generation) preparing=null;});
+    return preparing;
   }
-  function take() {
+  function take(forceOffline) {
+    if (!forceOffline && onlineAvailable() && !usable(ticket)) {
+      startStatus.textContent="Đang kết nối để mở lượt online…";
+      prepare();
+      return undefined;
+    }
     Economy.start();
-    const current = ticket;
-    ticket = null;
-    return navigator.onLine && current?.expires > Date.now()+10000 && current.version===Flight.version ? current : null;
+    startStatus.textContent="";
+    localStart.hidden=true;
+    if (forceOffline || !onlineAvailable()) return null;
+    const current=ticket;
+    ticket=null;
+    return current;
   }
-  function visible() { return onlineTab && !popup.classList.contains("hidden"); }
+  function visible() { return onlineTab && popup.open; }
   async function refresh() {
     const seq = ++requestNumber;
     const period = el("onlinePeriod").value;
@@ -90,33 +116,52 @@ const Online = (() => {
   };
   el("onlinePeriod").onchange = refresh;
   el("refreshBoard").onclick = refresh;
-  el("playerNameInput").addEventListener("change",async () => {
-    try {
-      await connect();
-      await api("players/me","PATCH",{name:el("playerNameInput").value.trim()});
-      el("playerNameInput").setCustomValidity("");
-    } catch (error) {
-      if (error.status === 400) {
-        el("playerNameInput").setCustomValidity(error.message);
-        el("playerNameInput").reportValidity();
-      }
-    }
-  });
-  el("playerNameInput").addEventListener("input",() => el("playerNameInput").setCustomValidity(""));
   async function finish(ticket,ticks,flaps) {
     const view=Economy.finish(ticket);
-    if (ticket && ticks<=Flight.maxTicks && flaps.length<=6000) {
-      async function send() {
-      try {
-        const result = await api("game/finish","POST",{session:ticket.session,ticks,flaps},view.code);
-        view.confirmed(result.rewards,result.economy);
-        if (!view.active()) return;
-        if (result.record) notify("New Online Record · #"+result.rank+" · "+result.score+" điểm");
-        if (visible()) refresh();
-      } catch(error) { view.failed(error,send);if(view.active()) notify("Điểm đã lưu trên máy · Chưa xác nhận online"); }
-      }
-      await send();
+    if (!ticket) return;
+    if (ticks>Flight.maxTicks || flaps.length>6000) {view.failed({status:422});return;}
+    const started=generation;
+    const body={session:ticket.session,ticks,flaps};
+    let attempts=0, busy=false, timer;
+    const job={retry:()=>submit(true),cancel:()=>clearTimeout(timer)};
+    if (pending.size>=8) {
+      const oldest=pending.values().next().value;
+      oldest.cancel();
+      pending.delete(oldest);
     }
+    pending.add(job);
+    function retire() {clearTimeout(timer);pending.delete(job);}
+    async function submit(retry=false) {
+      if (busy || started!==generation || !pending.has(job)) return;
+      clearTimeout(timer);
+      busy=true;
+      if (retry) view.retrying();
+      try {
+        let result;
+        if (retry) {
+          const rewards=await api("economy/settlements/"+ticket.session,"GET",undefined,view.code)
+            .catch(error=>{if(error.status!==404) throw error;});
+          if (rewards) {
+            const economy=await api("economy/me","GET",undefined,view.code).catch(()=>undefined);
+            result={rewards,economy};
+          }
+        }
+        result ??= await api("game/finish","POST",body,view.code);
+        retire();
+        if (started!==generation) return;
+        view.confirmed(result.rewards,result.economy);
+        if (result.record && view.active()) notify("New Online Record · #"+result.rank+" · "+result.score+" điểm");
+        if (visible()) refresh();
+      } catch(error) {
+        if(started!==generation || !pending.has(job)) return;
+        const recoverable=!error.status || error.status===409 || error.status===429 || error.status>=500;
+        view.failed(error,recoverable ? job.retry : undefined);
+        if(view.active()) notify("Điểm đã lưu trên máy · Chưa xác nhận online");
+        if(!recoverable) retire();
+        else if(onlineAvailable() && attempts<3) timer=setTimeout(job.retry,1000*2**attempts++);
+      } finally {busy=false;}
+    }
+    await submit();
   }
   function notify(message) {
     const notice = el("onlineRecord");
@@ -124,12 +169,15 @@ const Online = (() => {
     notice.getAnimations().forEach(animation => animation.cancel());
     notice.animate([{opacity:1},{opacity:1,offset:0.8},{opacity:0}],{duration:3200});
   }
-  window.addEventListener("online",() => {prepare(); if (visible()) refresh();});
+  window.addEventListener("online",() => {prepare();for(const job of pending) job.retry();if (visible()) refresh();});
   window.addEventListener("offline",() => {if (visible()) refresh();});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){prepare();if(visible())refresh();}});
   function changeIdentity(name) {
     ++generation;
     ++requestNumber;
     ticket = preparing = null;
+    for(const job of pending) job.cancel();
+    pending.clear();
     identity = name ? Promise.resolve({name}) : null;
     if (name) {
       el("playerNameInput").value = name;

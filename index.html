@@ -8,47 +8,32 @@
 </head>
 <body>
   <main class="game-shell">
-    <div class="toolbar" aria-label="Tùy chỉnh game">
-      <div class="color-picker" role="group" aria-label="Chọn màu chim">
-        <span class="toolbar-label">Chim:</span>
-        <button class="color-dot active" type="button" data-color="yellow" title="Vàng cổ điển" aria-label="Chim vàng"></button>
-        <button class="color-dot" type="button" data-color="red" title="Đỏ rực" aria-label="Chim đỏ"></button>
-        <button class="color-dot" type="button" data-color="blue" title="Xanh dương" aria-label="Chim xanh dương"></button>
-        <button class="color-dot" type="button" data-color="purple" title="Tím mộng mơ" aria-label="Chim tím"></button>
-      </div>
-
-      <div class="toolbar-actions">
-        <input id="playerNameInput" class="player-input" type="text" maxlength="40" placeholder="Tên bạn" aria-label="Tên người chơi" />
-        <button id="profileBtn" class="icon-btn" type="button" title="Hồ sơ" aria-label="Mở hồ sơ" aria-haspopup="dialog">👤</button>
-        <button id="missionsBtn" class="icon-btn" type="button" title="Nhiệm vụ" aria-label="Mở nhiệm vụ" aria-haspopup="dialog">
-          🎯
-        </button>
-        <button id="leaderboardBtn" class="icon-btn" type="button" title="Bảng xếp hạng (L)" aria-label="Mở bảng xếp hạng">
-          🏆
-        </button>
-      </div>
-    </div>
-
-    <section class="economy-strip" aria-label="Tiến trình online">
-      <button id="economyHud" type="button">Ví online · Chưa kết nối</button><span id="hudProgress"></span>
-      <aside id="economyGift" hidden><span id="legacyNotice"></span> <button id="dismissGift">Đóng</button></aside>
-      <details id="runReward" hidden><summary id="rewardHeading">Phần thưởng lượt chơi</summary><span id="rewardLines"></span> <button id="rewardRetry" hidden>Kiểm tra lại</button></details>
-    </section>
     <div class="play-area">
-      <div class="cabinet">
-        <canvas id="gameCanvas" width="288" height="512" aria-label="Flappy Bird. Chạm hoặc nhấn phím cách để bay."></canvas>
-        <button id="muteBtn" class="mute-btn" type="button" aria-label="Bật hoặc tắt âm thanh" title="Âm thanh (M)">
+      <div class="cabinet" data-phase="READY">
+        <canvas id="gameCanvas" width="288" height="512" tabindex="0" aria-label="Flappy Bird. Chạm hoặc nhấn phím cách để bay."></canvas>
+        <nav id="gameMenu" aria-label="Menu game">
+          <button id="profileBtn" class="arcade-btn" type="button" title="Hồ sơ" aria-label="Mở hồ sơ" aria-haspopup="dialog">👤</button>
+          <button id="skinsBtn" class="arcade-btn" type="button" title="Kho Skin" aria-label="Mở Kho Skin" aria-haspopup="dialog">🎨</button>
+          <button id="leaderboardBtn" class="arcade-btn" type="button" title="Bảng xếp hạng (L)" aria-label="Mở bảng xếp hạng" aria-haspopup="dialog">🏆</button>
+          <button id="missionsBtn" class="arcade-btn" type="button" title="Nhiệm vụ" aria-label="Mở nhiệm vụ" aria-haspopup="dialog">🎯</button>
+        </nav>
+        <button id="muteBtn" class="mute-btn arcade-btn" type="button" aria-label="Bật hoặc tắt âm thanh" title="Âm thanh (M)">
           🔊
         </button>
         <p id="rewardNotice" class="reward-notice" role="status"></p>
-        <p id="onlineRecord" class="reward-notice online-record" role="status"></p>
+        <p id="onlineRecord" hidden></p>
+        <div class="start-message"><span id="onlineStartStatus" role="status"></span><button id="startOffline" type="button" hidden>Chơi ngoại tuyến</button></div>
+        <aside id="economyGift" class="game-toast" hidden><span id="legacyNotice"></span> <button id="dismissGift">Đóng</button></aside>
+        <button id="playAgain" type="button">PLAY AGAIN</button>
+        <details id="runReward" hidden><summary id="rewardHeading" aria-live="polite">Phần thưởng lượt chơi</summary><p id="rewardLines"></p><button id="rewardRetry" hidden>Kiểm tra lại</button></details>
+        <input id="playerNameInput" type="hidden" />
 
         <!-- Leaderboard Modal -->
-        <section id="leaderboardModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="leaderboardTitle">
+        <dialog id="leaderboardModal" class="missions-dialog" aria-labelledby="leaderboardTitle">
           <div class="modal-card">
             <div class="modal-header">
               <h2 id="leaderboardTitle">🏆 BẢNG XẾP HẠNG</h2>
-              <button id="closeLeaderboardBtn" class="close-btn" type="button" aria-label="Đóng bảng xếp hạng">✕</button>
+              <button id="closeLeaderboardBtn" class="close-btn" type="button" aria-label="Đóng bảng xếp hạng" autofocus>✕</button>
             </div>
             <div id="boardTabs" class="board-controls"><button data-tab="local">Cá nhân</button><button data-tab="online">Online</button></div>
             <div id="onlinePanel">
@@ -60,18 +45,21 @@
               <button id="clearLeaderboardBtn" class="clear-btn" type="button">Xóa lịch sử</button>
             </div>
           </div>
-        </section>
-      </div>
-    </div>
-  </main>
+        </dialog>
 
   <dialog id="missionsDialog" class="missions-dialog" aria-labelledby="missionsTitle">
     <div class="modal-header">
       <h2 id="missionsTitle">Nhiệm vụ</h2>
       <button id="closeMissionsBtn" class="close-btn" type="button" aria-label="Đóng nhiệm vụ" autofocus>✕</button>
     </div>
-    <p class="missions-description">Vượt các mốc trong một lượt chơi để mở khóa skin.</p>
+    <p id="missionsDescription" class="missions-description">Vượt các mốc trong một lượt chơi để mở khóa skin.</p>
     <p id="missionsBest" class="missions-best"></p>
+    <div id="classicColors" class="color-picker" role="group" aria-label="Chọn màu chim" hidden>
+      <button class="color-dot" type="button" data-color="yellow" aria-label="Chim vàng"></button>
+      <button class="color-dot" type="button" data-color="red" aria-label="Chim đỏ"></button>
+      <button class="color-dot" type="button" data-color="blue" aria-label="Chim xanh dương"></button>
+      <button class="color-dot" type="button" data-color="purple" aria-label="Chim tím"></button>
+    </div>
     <div id="skinCategories" class="skin-categories" role="group" aria-label="Loại skin">
       <button type="button" data-category="pipe" aria-pressed="true">Cột</button>
       <button type="button" data-category="bird" aria-pressed="false">Chim</button>
@@ -99,6 +87,7 @@
       <ul id="walletHistory" class="profile-list"></ul><button id="walletPrev">Trang trước</button> <button id="walletNext">Trang sau</button></section>
     <section data-panel="level" hidden><h3 id="levelHeading">Cấp độ</h3><progress id="levelProgress" aria-label="Tiến trình cấp độ"></progress><p id="levelSummary"></p><p id="levelRules"></p></section>
     <section data-panel="overview">
+      <button id="economyHud" type="button">Ví online · Chưa kết nối</button><span id="hudProgress"></span>
       <div class="profile-avatar-row">
         <div id="profileAvatar" role="img" aria-label="Chim đang trang bị"></div>
         <form id="profileRenameForm" class="profile-row">
@@ -161,6 +150,9 @@
       <div class="profile-row"><button id="profileSync">Đồng bộ ngay</button><button id="profileImport" hidden>Nhập tiến trình cũ vào hồ sơ này</button></div>
     </section>
   </dialog>
+      </div>
+    </div>
+  </main>
 
   <script src="sound-samples.js"></script>
   <script src="audio.js"></script>
