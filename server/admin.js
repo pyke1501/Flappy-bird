@@ -31,6 +31,19 @@ function metrics(rows) {
   }
   return list;
 }
+api("auth/session").then(session=>{
+  if (session.mode!=="password") return;
+  el("sessions").hidden=false;
+  async function logout(all) {
+    if (all && !confirm("Đăng xuất Admin trên mọi thiết bị?")) return;
+    try {
+      await api(all ? "auth/logout-all" : "auth/logout",{});
+      location.replace("/admin/");
+    } catch(error) { el("status").textContent=error.message; }
+  }
+  el("logout").onclick=()=>logout(false);
+  el("logoutAll").onclick=()=>logout(true);
+}).catch(error=>{el("status").textContent=error.message;});
 function table(headers,rows) {
   if (!rows.length) return node("p","Chưa có dữ liệu.");
   const frame = node("div");
@@ -109,8 +122,9 @@ function playerDetail(row) {
     const info = node("p","Đang tải…");
     details.append(info);
     try {
-      const {player,stats} = await api("players/"+encodeURIComponent(row.id));
+      const {player,stats,economy} = await api("players/"+encodeURIComponent(row.id));
       info.textContent = player.publicCode+" · "+n(stats.runs)+" lượt · "+n(stats.average)+" điểm/lượt · "+n(Math.round(stats.durationMs/1000))+" giây chơi";
+      info.textContent+=" · LV "+economy.level+" · "+economy.titleName+" · "+n(economy.balance)+" xu";
     } catch (error) {
       info.textContent = error.message;
       details.onclose = () => info.remove();
@@ -147,23 +161,30 @@ function filters() {
   const form = node("form");
   form.id = "filters";
   form.onsubmit = event => {event.preventDefault();page=1;load();};
-  if (section==="overview") form.append(select("Kỳ biểu đồ","days",[["7","7 ngày"],["30","30 ngày"]]));
+  if(section.startsWith("economy/")) {
+    const menu=node("nav");
+    for(const [key,name] of Object.entries(economyPages)){
+      const b=node("button",name);b.type="button";b.onclick=()=>show("economy/"+key);menu.append(b);
+    }
+    form.append(menu);
+  }
+  if (section.endsWith("overview")) form.append(select("Kỳ biểu đồ","days",[["7","7 ngày"],["30","30 ngày"]]));
   if (section==="scores") form.append(select("Trạng thái","status",[["verified","Đã xác minh"],["hidden","Đã ẩn"]]));
-  if (section==="players") {
+  if (section==="players" || section==="economy/players") {
     const label = node("label","Mã hoặc biệt danh ");
     const input = node("input");
     input.name = "q";
     input.maxLength = 32;
     label.append(input);
     form.append(label,node("button","Tìm kiếm"),
-      select("Trạng thái","filter",[["all","Tất cả"],["active","Hoạt động trong 7 ngày"],["banned","Đã khóa"]]),
-      select("Sắp xếp","sort",[["activity","Hoạt động gần nhất"],["best","Điểm cao nhất"]]));
+      select("Trạng thái","filter",[["all","Tất cả"],...(section==="players"?[["active","Hoạt động trong 7 ngày"]]:[]),["banned","Đã khóa"]]),
+      select("Sắp xếp","sort",section==="players" ? [["activity","Hoạt động gần nhất"],["best","Điểm cao nhất"]] : [["balance","Số dư"],["xp","XP / Cấp độ"]]));
   }
   el("filters").replaceWith(form);
 }
 async function load(message = "") {
   const request = ++seq;
-  el("status").textContent = "Đang tải "+pages[section].toLowerCase()+"…";
+  el("status").textContent = "Đang tải "+(pages[section] || "kinh tế").toLowerCase()+"…";
   el("pagination").hidden = true;
   el("content").replaceChildren();
   const params = new URLSearchParams(new FormData(el("filters")));
@@ -171,8 +192,8 @@ async function load(message = "") {
   try {
     const result = await api(section+"?"+params);
     if (request!==seq) return;
-    el("content").replaceChildren(...(section==="overview" ? overview(result) : [listing(result.rows)]));
-    el("pagination").hidden = section==="overview";
+    el("content").replaceChildren(...(section.startsWith("economy/") ? renderEconomy(section.slice(8),result) : section==="overview" ? overview(result) : [listing(result.rows)]));
+    el("pagination").hidden = !Array.isArray(result.rows);
     el("pageLabel").textContent = "Trang "+page;
     el("prev").disabled = page<=1;
     el("next").disabled = !result.hasMore;

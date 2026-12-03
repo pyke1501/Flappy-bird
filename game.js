@@ -344,6 +344,10 @@
   }
 
   // Toolbar & modal events
+  document.getElementById("economyHud").onclick=()=>{
+    if (state===STATE.PLAYING || state===STATE.DYING || missionsDialog.open) return;
+    closeLeaderboard();Foundation.open("wallet");
+  };
   document.getElementById("profileBtn").addEventListener("click",()=>{
     if (state===STATE.PLAYING || state===STATE.DYING || missionsDialog.open) return;
     closeLeaderboard();
@@ -416,6 +420,7 @@
   function resetGame() {
     Online.prepare();
     state = STATE.READY;
+    Economy.start();
     score = 0;
     isNewBest = false;
     pipes = [];
@@ -484,6 +489,7 @@
     recordScore(score);
     Foundation.finishRun();
     if (flight) Online.finish(onlineTicket,flight.ticks,flapTicks);
+    else Economy.finish(null);
     flight = null;
     Online.prepare();
 
@@ -500,7 +506,7 @@
   // Input handlers
   window.addEventListener("keydown", (e) => {
     if (missionsDialog.open || Foundation.isOpen() || document.activeElement === playerNameInput ||
-      document.activeElement === document.getElementById("profileBtn")) return;
+      document.activeElement === document.getElementById("profileBtn") || document.activeElement?.closest(".economy-strip")) return;
 
     if (e.code === "Escape" && isLeaderboardOpen()) {
       e.preventDefault();

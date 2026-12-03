@@ -6,14 +6,17 @@
   <title>Quản trị Flappy Bird</title>
   <link rel="stylesheet" href="/admin/admin.css">
   <script src="/admin/admin.js" defer></script>
+  <script src="/admin/economy.js" defer></script>
 </head>
 <body>
   <header><a href="/">Flappy Bird</a><h1>Quản trị</h1></header>
   <main>
+    <div id="sessions" hidden><button id="logout">Đăng xuất</button> <button id="logoutAll">Đăng xuất mọi thiết bị</button></div>
     <nav id="sections" aria-label="Quản trị">
       <button data-page="overview">Tổng quan</button><button data-page="players">Người chơi</button>
       <button data-page="scores">Bảng xếp hạng</button><button data-page="rejected-sessions">Anti-cheat</button>
       <button data-page="audit-logs">Nhật ký quản trị</button>
+      <button data-page="economy/overview">Kinh tế</button>
     </nav>
     <div id="filters"></div>
     <p id="status" role="status"></p>

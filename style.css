@@ -24,7 +24,7 @@ button, input, select, dialog {
   height: 100vh;
   height: 100dvh;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   justify-items: center;
   gap: 8px;
   padding: 8px;
@@ -632,3 +632,10 @@ button, input, select, dialog {
 @media (max-width: 340px) {
   .toolbar-label { display: none; }
 }
+.economy-strip { max-width:100%; text-align:center; padding:2px 8px; font:600 .85rem/1.45 system-ui,sans-serif; background:#181F32; color:#F8FAFC; border-radius:8px; overflow-wrap:anywhere; }
+.economy-strip button { font:inherit; color:#172033; background:#FBF5CD; border:1px solid #475569; padding:4px 9px; border-radius:6px; cursor:pointer; }
+#hudProgress { margin-inline-start:8px; }
+#runReward summary { cursor:pointer; }
+#levelRules { white-space:pre-line; }
+#levelProgress { width:100%; accent-color:#166534; }
+@media(max-width:480px) { #hudProgress {display:none;} }

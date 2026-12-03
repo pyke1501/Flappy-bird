@@ -64,6 +64,7 @@ const Foundation = (() => {
     if (owner===code) return;
     clearTimeout(timer);
     owner = code;
+    Economy.scope(code);
     storageSet("owner",code);
     local = safeState(storageGet(scope()) || (owner ? null : legacy));
     lastSync = local.updatedAt;
@@ -236,11 +237,19 @@ const Foundation = (() => {
     el("profileCopyCode").disabled = false;
     metrics(el("profileOnline"),[
       ["Tham gia",date(profile.joinedAt)],
+      ...profile.economy ? [["Số dư",number(profile.economy.balance)+" xu"],["Cấp độ","LV "+profile.economy.level+" · "+profile.economy.titleName],
+        ["Tổng XP",number(profile.economy.totalXp)]] : [],
       ...statRows(profile.stats).slice(0,5),
       ...[["Hạng hôm nay","daily"],["Hạng tuần này","weekly"],["Hạng mọi thời đại","all"]]
         .map(([label,key])=>[label,profile.ranks[key] ? "#"+profile.ranks[key] : "—"]),
       ["Khôi phục",profile.recoveryConfigured ? "Đã thiết lập" : "Chưa thiết lập"]
     ]);
+    if(profile.economy){
+      Economy.accept(owner,profile.economy);
+      const bar=node("progress");bar.setAttribute("aria-label","Tiến trình cấp độ");
+      bar.max=profile.economy.nextLevelXp;bar.value=profile.economy.currentLevelXp;
+      el("profileOnline").append(bar);
+    }
   }
   function chart(data) {
     const parent = el("profileChart");
@@ -306,6 +315,8 @@ const Foundation = (() => {
     }));
   }
   function resetPanels() {
+    for (const id of ["walletSummary","walletHistory","levelHeading","levelSummary","levelRules"]) el(id).textContent="";
+    el("levelProgress").value=0;
     el("profileCode").textContent = "—";
     el("profileOnline").replaceChildren();
     el("profileName").value = "";
@@ -334,7 +345,8 @@ const Foundation = (() => {
         if (!owner) throw Error(syncMessage);
       }
       if (!active()) return;
-      await {overview,stats:statistics,security}[tab](active);
+      if(tab==="wallet" || tab==="level") await Economy.panel(tab,active);
+      else await {overview,stats:statistics,security}[tab](active);
       if (active()) status(message,message ? "success" : "neutral");
     } catch (error) {
       if (active()) status(error.message || "Không tải được dữ liệu online.",navigator.onLine ? "error" : "warning");
@@ -351,6 +363,9 @@ const Foundation = (() => {
     el("recoveryOnce").hidden = true;
   }
   el("profileClose").onclick = () => { if (!switching) dialog.close(); };
+  for (const [id,delta] of [["walletPrev",-1],["walletNext",1],["ledgerFilter",0]]) {
+    el(id)[delta===0?"onchange":"onclick"]=()=>{Economy.setPage(delta);void render();};
+  }
   dialog.addEventListener("cancel",event=>{if (switching) event.preventDefault();});
   dialog.addEventListener("close",()=>{
     ++serial;
@@ -464,8 +479,8 @@ const Foundation = (() => {
   });
   window.addEventListener("online",()=>void synchronize());
   window.addEventListener("offline",updateSyncStatus);
-  function open() {
-    tab = "overview";
+  function open(initialTab="overview") {
+    tab = initialTab;
     dialog.showModal();
     render();
     if (owner) void synchronize().then(()=>{

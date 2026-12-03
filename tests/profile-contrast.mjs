@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {mkdir,writeFile} from "node:fs/promises";
 
 const sizes = [[320,568],[360,800],[390,844],[430,932],[768,1024],[1366,768],[1920,1080]];
-const tabs = ["overview","stats","security","sync"];
+const tabs = ["overview","stats","security","sync","wallet","level"];
 const openTab = (client,name) => client.evaluate("profileTabs.querySelector('[data-tab="+name+"]').click()");
 const resize = (client,width,height) => client.send("Emulation.setDeviceMetricsOverride",{
   width,height,deviceScaleFactor:1,mobile:width<=768
@@ -81,7 +81,9 @@ export async function profileContrast(client,waitFor) {
         overview:"profileOnline.children.length>0",
         stats:"profileMetrics.children.length>0 && profileHistory.children.length>0",
         security:"profileDevices.children.length>0",
-        sync:"Boolean(profileConnection.textContent)"
+        sync:"Boolean(profileConnection.textContent)",
+        wallet:"Boolean(walletHistory.textContent)",
+        level:"Boolean(levelRules.textContent)"
       };
       await waitFor(()=>client.evaluate(ready[tab]));
       if (tab==="stats") await client.evaluate("profileChart.querySelector('details').open=true");
@@ -131,5 +133,5 @@ export async function profileContrast(client,waitFor) {
   await checkProfileText(client,"sync success","#profileConnection",summary);
   await openTab(client,"overview");
   await waitFor(()=>client.evaluate("profileOnline.children.length>0"));
-  console.log(`Profile contrast: 7 viewports, 4 tabs, text ≥ ${summary.text.toFixed(2)}:1, chart bars ≥ ${summary.graphic.toFixed(2)}:1.`);
+  console.log(`Profile contrast: 7 viewports, 6 tabs, text ≥ ${summary.text.toFixed(2)}:1, chart bars ≥ ${summary.graphic.toFixed(2)}:1.`);
 }

@@ -40,6 +40,8 @@ test("additive migration preserves legacy credential, leaderboard, scores and ba
   seedScore(db,"old",5,now-1500);
   const ranks = db.sql.prepare("SELECT * FROM period_bests ORDER BY period").all();
   db.sql.exec(readFileSync("migrations/0003_foundation.sql","utf8"));
+  db.sql.exec(readFileSync("migrations/0004_admin_auth.sql","utf8"));
+  db.sql.exec(readFileSync("migrations/0005_economy.sql","utf8"));
   const auth = "__Host-flappy="+secret;
   const rows = await Promise.all([profile(db,auth),profile(db,auth)]);
   for (const p of rows) {
@@ -196,7 +198,7 @@ test("Access authenticates admin paths and atomic audited moderation is idempote
   const owner = await profile(db,auth);
   const score = seedScore(db,owner.id,25,Date.now());
   const issuer = "https://local-test.cloudflareaccess.com";
-  const env = {ADMIN_HOST:"flappy.test",ACCESS_ISSUER:issuer,ACCESS_AUD:"foundation",ADMIN_EMAILS:"owner@example.test"};
+  const env = {ADMIN_AUTH_MODE:"access",ADMIN_HOST:"flappy.test",ACCESS_ISSUER:issuer,ACCESS_AUD:"foundation",ADMIN_EMAILS:"owner@example.test"};
   const alg = {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256",modulusLength:2048,publicExponent:new Uint8Array([1,0,1])};
   const pair = await crypto.subtle.generateKey(alg,true,["sign","verify"]);
   const key = {...await crypto.subtle.exportKey("jwk",pair.publicKey),kid:"test"};

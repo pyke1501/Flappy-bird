@@ -139,17 +139,24 @@ async function adminList(db, url, now, path) {
 }
 
 async function adminApi(req, env, url, now) {
-  const actor = await adminIdentity(req,env,url,now);
   const path = url.pathname;
   const method = req.method;
+  check(url.protocol==="https:" && url.host===env.ADMIN_HOST &&
+    ["access","password"].includes(env.ADMIN_AUTH_MODE),403,"Quản trị chưa khả dụng");
+  if (method!=="GET" && method!=="HEAD")
+    check(req.headers.get("Origin")===url.origin,403,"Nguồn không hợp lệ");
+  const actor = env.ADMIN_AUTH_MODE==="password" ? await passwordGate(req,env,url,now) : await adminIdentity(req,env,url,now);
+  if (actor instanceof Response) return actor;
+  if (path==="/api/admin/auth/session" && method==="GET") return json({actor,mode:env.ADMIN_AUTH_MODE});
+  if (path.startsWith("/api/admin/auth/") || path.startsWith("/admin/login"))
+    throw new ApiError(404,"Không tìm thấy trang");
   if (!path.startsWith("/api/")) {
     check(method==="GET" || method==="HEAD",405,"Phương thức không hợp lệ");
-    const asset = ADMIN_ASSETS[path==="/admin" || path==="/admin/" ? "/admin/index.html" : path];
-    check(asset,404,"Không tìm thấy trang");
-    return new Response(method==="HEAD" ? null : asset[1],{headers:{...adminHeaders,"Content-Type":asset[0]}});
+    return adminAsset(path==="/admin" || path==="/admin/" ? "/admin/index.html" : path,method);
   }
   const db = env.DB;
   await rate(db,"admin:"+await hash(actor),now,60);
+  if(path.startsWith("/api/admin/economy/")) return adminEconomy(req,db,url,actor,now);
   const target = path.match(/^\/api\/admin\/(players|scores)\/([\w-]{1,64})(?:\/(ban|unban|rename|hide|restore))?$/);
   if (method==="GET") {
     if (path==="/api/admin/overview") return adminOverview(db,url,now);
@@ -159,7 +166,7 @@ async function adminApi(req, env, url, now) {
         db.prepare("SELECT "+metrics+" "+verifiedScores).bind(target[2])
       ]);
       check(person.results.length,404,"Không tìm thấy người chơi");
-      return json({player:person.results[0],stats:stats.results[0]});
+      return json({player:person.results[0],stats:stats.results[0],economy:await wallet(db,target[2])});
     }
     return adminList(db,url,now,path);
   }

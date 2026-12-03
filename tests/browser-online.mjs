@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
+import {generateVerifier} from "../scripts/admin-password.mjs";
 import {spawn} from "node:child_process";
-import {mkdtemp,readFile} from "node:fs/promises";
+import {mkdir,mkdtemp,readFile,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
-import {serve} from "./local-runtime.mjs";
+import {database,serve} from "./local-runtime.mjs";
 import {checkProfileText,profileContrast,profileScreenshots} from "./profile-contrast.mjs";
 const profilePreview = process.env.TEST_PROFILE_PREVIEW === "1";
-const external = profilePreview || process.env.TEST_FOUNDATION_PREVIEW === "1";
-const admin = external ? {} : {ADMIN_HOST:"flappy-admin.test",ACCESS_ISSUER:"https://browser-test.cloudflareaccess.com",
+const economyPreview=process.env.TEST_ECONOMY_PREVIEW==="1";
+const external = economyPreview || profilePreview || process.env.TEST_FOUNDATION_PREVIEW === "1";
+const admin = external ? {} : {ADMIN_AUTH_MODE:"access",ADMIN_HOST:"flappy-admin.test",ACCESS_ISSUER:"https://browser-test.cloudflareaccess.com",
   ACCESS_AUD:"browser-local",ADMIN_EMAILS:"test-admin@example.test"};
 const {server,DB}=serve(admin);
 await new Promise(done=>server.listen(0,"127.0.0.1",done));
@@ -72,7 +74,7 @@ async function browser(mobile) {
   if(!mobile) {
     await send("Page.navigate",{url:origin+"/style.css"});
     await waitFor(()=>evaluate("location.pathname==='/style.css' && document.readyState==='complete'"));
-    await evaluate(`localStorage.setItem("flappy_bird_best_score_v1","61");localStorage.setItem("flappy_bird_color_v1","eagle");localStorage.setItem("flappy_bird_player_name_v1","Chim Việt");localStorage.setItem("flappy_bird_leaderboard_v1",JSON.stringify([{name:"Cũ",score:61,color:"eagle",date:1}]));`);
+    if(!economyPreview)await evaluate(`localStorage.setItem("flappy_bird_best_score_v1","61");localStorage.setItem("flappy_bird_color_v1","eagle");localStorage.setItem("flappy_bird_player_name_v1","Chim Việt");localStorage.setItem("flappy_bird_leaderboard_v1",JSON.stringify([{name:"Cũ",score:61,color:"eagle",date:1}]));`);
   }
   await send("Page.navigate",{url:origin});
   await waitFor(()=>evaluate("typeof Online !== 'undefined' && document.readyState==='complete'"));
@@ -86,6 +88,96 @@ function seedExtraScore() {
     .run(session,player.id,now-30000,now);
   DB.sql.prepare("INSERT INTO scores(session_id,player_id,score,duration_ms,achieved_at) VALUES(?,?,12,30000,?)")
     .run(session,player.id,now);
+}
+async function capture(client,name) {
+  if(!process.env.ECONOMY_SCREENSHOTS)return;
+  const folder="artifacts/economy-v12";
+  await mkdir(folder,{recursive:true});
+  const {data}=await client.send("Page.captureScreenshot",{format:"png"});
+  await writeFile(path.join(folder,name+".png"),Buffer.from(data,"base64"));
+}
+async function legacyLevelFixture(client) {
+  const fixture=database(false), raw=Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("hex");
+  const digest=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw))).toString("hex");
+  fixture.sql.prepare("INSERT INTO players VALUES('legacy','Chim Tri Ân',?,?,?,0)").run(digest,Date.now(),Date.now());
+  fixture.sql.exec("INSERT INTO game_sessions(id,player_id,seed,game_version,started_at,expires_at) VALUES('old','legacy',1,'fixture',1,100)");
+  fixture.sql.exec("INSERT INTO scores VALUES('old','legacy',49,100,2,'verified')");
+  for(const file of ["0003_foundation.sql","0004_admin_auth.sql","0005_economy.sql"])fixture.sql.exec(await readFile("migrations/"+file,"utf8"));
+  admin.DB=fixture;
+  await client.send("Network.setCookie",{url:origin,name:"__Host-flappy",value:raw,path:"/",secure:true,httpOnly:true});
+  await client.send("Page.navigate",{url:origin});
+  await waitFor(()=>client.evaluate("Boolean(document.querySelector('#economyGift')) && !economyGift.hidden"));
+  assert.ok(await client.evaluate("legacyNotice.textContent.includes('49 xu') && legacyNotice.textContent.includes('98 XP')"));
+  await capture(client,"local-legacy");await client.evaluate("dismissGift.click()");
+  const ticket=await client.evaluate("Online.api('game/start','POST',{})");
+  fixture.sql.prepare("UPDATE game_sessions SET seed=1234,started_at=started_at-90000 WHERE id=?").run(ticket.session);
+  await client.evaluate(`(async()=>{
+    const sim=Flight.create(1234), flaps=[];
+    while(!sim.crash && sim.ticks<3000){
+      const pipe=sim.pipes.find(p=>p.x+52>56);
+      if(sim.score<1 && sim.y>(pipe?pipe.topHeight+64:185) && sim.vy>0){flaps.push(sim.ticks);sim.vy=-4.6;}
+      Flight.step(sim);
+    }
+    await Online.finish(${JSON.stringify(ticket)},sim.ticks,flaps);
+  })()`);
+  await waitFor(()=>client.evaluate("rewardHeading.textContent.includes('LEVEL UP! LV 2')"));
+  await client.evaluate("runReward.open=true");
+  await capture(client,"local-level-up");
+  assert.ok(await client.evaluate("rewardLines.textContent.includes('Tăng cấp')"));
+  assert.ok(await client.evaluate(`(()=>{const old=Economy.finish({});Economy.start();old.confirmed({totalCoins:999,xp:999,entries:[]});return runReward.hidden})()`));
+  await client.send("Page.navigate",{url:origin});
+  await waitFor(()=>client.evaluate("economyHud.textContent.includes('LV 2') && !economyHud.textContent.includes('Đã lưu')"));
+  assert.equal(await client.evaluate("economyGift.hidden"),true);
+  console.log("Legacy snapshot, one-time notice, verified level-up and stale run response checks passed.");
+}
+async function previewEconomy(a,b) {
+  await a.send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
+  for(const c of [a,b]){
+    await waitFor(()=>c.evaluate("economyHud.textContent.includes('LV 1')"));
+    const w=await c.evaluate("Online.api('economy/me')");
+    assert.deepEqual([w.balance,w.totalXp,w.level],[0,0,1]);
+  }
+  await capture(a,"preview-desktop");await capture(b,"preview-mobile");
+  // Both isolated browser profiles are created by this test. Recovery codes stay in memory.
+  const code=await a.evaluate("Online.api('auth/recovery/create','POST',{}).then(r=>r.code)");
+  assert.ok(typeof code==="string");
+  await b.evaluate("Online.api('auth/recovery/restore','POST',{confirm:true,code:"+JSON.stringify(code)+"}).then(()=>true)");
+  await b.send("Page.navigate",{url:origin});
+  await waitFor(()=>b.evaluate("typeof Online!=='undefined' && economyHud.textContent.includes('LV 1')"));
+  const run=async c=>{
+    const replay=await c.evaluate(`(async()=>{
+      const ticket=await Online.api('game/start','POST',{});
+      const game=Flight.create(ticket.seed),flaps=[];
+      while(!game.crash && game.ticks<2000){
+        const pipe=game.pipes.find(p=>p.x+52>56);
+        if(game.score<1 && game.y>(pipe ? pipe.topHeight+64 : 185) && game.vy>0){flaps.push(game.ticks);game.vy=-4.6;}
+        Flight.step(game);
+      }
+      return {session:ticket.session,ticks:game.ticks,flaps};
+    })()`);
+    await delay(Math.ceil(replay.ticks*1000/60)+200);
+    const result=await c.evaluate("Online.api('game/finish','POST',"+JSON.stringify(replay)+")");
+    assert.ok(result.verified);
+    const retry=await c.evaluate("Online.api('game/finish','POST',"+JSON.stringify(replay)+").catch(e=>e.status)");
+    assert.equal(retry,409);
+    return result;
+  };
+  const runs=await Promise.all([run(a),run(b)]);
+  assert.ok(runs.some(r=>r.score>0));
+  const wallets=await Promise.all([a,b].map(c=>c.evaluate("Online.api('economy/me')")));
+  assert.deepEqual(wallets[0],wallets[1]);
+  assert.equal(wallets[0].balance,runs.reduce((s,r)=>s+r.rewards.totalCoins,0));
+  assert.equal(wallets[0].totalXp,runs.reduce((s,r)=>s+r.rewards.xp,0));
+  await b.evaluate("economyHud.click()");
+  await waitFor(()=>b.evaluate("Boolean(walletHistory.children.length)"));
+  await capture(b,"preview-wallet");
+  await b.evaluate("profileTabs.querySelector('[data-tab=level]').click()");
+  await waitFor(()=>b.evaluate("levelRules.textContent.includes('Bất tử')"));
+  await capture(b,"preview-level");
+  await b.evaluate("profileClose.click();leaderboardBtn.click()");
+  await waitFor(()=>b.evaluate("onlineStatus.textContent.includes('LV ')"));
+  await a.evaluate("Online.api('auth/recovery/revoke','POST',{}).then(()=>true)");
+  console.log("Preview HTTPS: two browser profiles, new wallet, recovery, concurrent verified finishes, idempotent retries, shared assets, ledger, level and board passed.");
 }
 
 async function foundationFlow(a,b) {
@@ -187,12 +279,38 @@ async function adminBrowserFlow(client) {
     assert.ok(await client.evaluate("document.querySelector('#content table').textContent.includes('Chim Đa Thiết Bị')"));
     await client.evaluate("Array.from(content.querySelectorAll('button')).find(b=>b.textContent==='Khóa').click()");
     assert.equal(await client.evaluate("actionDialog.open"),true);
-    await client.evaluate("reason.value='Kiểm tra thao tác quản trị';actionForm.requestSubmit()");
+    await client.evaluate("reason.value='Kiểm tra thao tác quản trị <b data-audit-test>văn bản</b>';actionForm.requestSubmit()");
     await waitFor(()=>client.evaluate("!actionDialog.open && content.textContent.includes('Đã khóa')"));
     await client.evaluate("document.querySelector('[data-page=audit-logs]').click()");
     await waitFor(()=>client.evaluate("content.textContent.includes('Kiểm tra thao tác quản trị')"));
+    assert.equal(await client.evaluate("content.textContent.includes('<b data-audit-test>') && !content.querySelector('[data-audit-test]')"),true);
     assert.equal(await client.evaluate("document.documentElement.scrollWidth<=innerWidth"),true);
     console.log("Admin Dashboard in mobile Chrome passed signed Access, search, confirmation, ban and audit.");
+    await client.evaluate("document.querySelector('[data-page=\"economy/overview\"]').click()");
+    await waitFor(()=>client.evaluate("content.textContent.includes('Xu lưu hành')"));
+    await capture(client,"local-admin-economy");
+    await client.evaluate("Array.from(document.querySelectorAll('#filters button')).find(b=>b.textContent==='Tài sản').click()");
+    await waitFor(()=>client.evaluate("Boolean(content.querySelector('details'))"));
+    await client.evaluate("content.querySelector('details').open=true");
+    await waitFor(()=>client.evaluate("Boolean(content.querySelector('details select'))"));
+    for(const key of ["claims","sessions","actions"]){
+      await client.evaluate("{const scope=content.querySelector('details select');scope.value="+JSON.stringify(key)+";scope.dispatchEvent(new Event('change'));}");
+      await waitFor(()=>client.evaluate("!document.getElementById('status').textContent.includes('lỗi') && "+
+        (key==="actions"?"content.querySelector('details').textContent.includes('Chưa có dữ liệu')":"Boolean(content.querySelector('details table'))")));
+    }
+    await client.evaluate("Array.from(document.querySelectorAll('#filters button')).find(b=>b.textContent==='Giao dịch').click()");
+    await waitFor(()=>client.evaluate("Boolean(content.querySelector('details'))"));
+    await client.evaluate("content.querySelector('details').open=true");
+    await waitFor(()=>client.evaluate("Boolean(content.querySelector('textarea'))"));
+    await client.evaluate("window.confirm=()=>true;content.querySelector('textarea').value='Kiểm thử ví cục bộ';content.querySelector('details button').click()");
+    await waitFor(()=>client.evaluate("document.getElementById('status').textContent.includes('Đã ghi')"));
+    await client.evaluate("content.querySelector('details').open=true");
+    await waitFor(()=>client.evaluate("content.querySelector('details button')?.textContent.includes('khôi phục')"));
+    await client.evaluate("content.querySelector('textarea').value='Khôi phục ví cục bộ';content.querySelector('details button').click()");
+    await waitFor(()=>client.evaluate("document.getElementById('status').textContent.includes('Đã ghi') && !content.querySelector('textarea')"));
+    await client.evaluate("Array.from(document.querySelectorAll('#filters button')).find(b=>b.textContent==='Nhật ký điều chỉnh').click()");
+    await waitFor(()=>client.evaluate("content.textContent.includes('Khôi phục ví cục bộ')"));
+    console.log("Admin Economy overview, ledger, reversal, restore and operation audit passed.");
   } finally { globalThis.fetch = originalFetch; }
 }
 
@@ -202,6 +320,8 @@ try {
   if (screenshotPhase) await profileScreenshots(a,b,waitFor,screenshotPhase);
   if (screenshotPhase==="before") {
     console.log("Baseline screenshots captured.");
+  } else if(economyPreview) {
+    await previewEconomy(a,b);
   } else if (external) {
     await waitFor(()=>a.evaluate("Boolean(localStorage.getItem('flappy_v11_owner'))"));
     let verified = false;
@@ -233,9 +353,11 @@ try {
   await a.evaluate("gameCanvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
   await waitFor(()=>DB.sql.prepare("SELECT COUNT(*) n FROM scores").get().n===1);
   await waitFor(()=>a.evaluate("onlineRecord.textContent.includes('New Online Record')"));
+  await capture(a,"local-game-over");
   for(const client of [a,b]) {
     await client.evaluate("leaderboardBtn.click()");
     await waitFor(()=>client.evaluate("onlineRows.innerText.includes('Chim Việt')"));
+    if(client===b)await capture(b,"local-board");
     assert.equal(await client.evaluate("document.documentElement.scrollWidth <= innerWidth"),true);
   }
   await a.evaluate("document.querySelector('[data-tab=local]').click();clearLeaderboardBtn.click();closeLeaderboardBtn.click();missionsBtn.click()");
@@ -271,6 +393,18 @@ try {
   seedExtraScore();
   await foundationFlow(a,b);
   await adminBrowserFlow(b);
+  const password = crypto.randomUUID();
+  Object.assign(admin,{ADMIN_AUTH_MODE:"password",ADMIN_USERNAME:"browser-owner",ADMIN_PASSWORD_HASH:generateVerifier(password)});
+  await b.send("Network.setExtraHTTPHeaders",{headers:{}});
+  await b.send("Page.navigate",{url:origin+"/admin/"});
+  await waitFor(()=>b.evaluate("Boolean(document.querySelector('#login'))"));
+  assert.equal(await b.evaluate("document.documentElement.scrollWidth<=innerWidth"),true);
+  await b.evaluate("show.click();username.value='browser-owner';password.value="+JSON.stringify(password)+";login.requestSubmit()");
+  await waitFor(()=>b.evaluate("Boolean(document.querySelector('#content .metric')) && !sessions.hidden"));
+  await b.evaluate("logout.click()");
+  await waitFor(()=>b.evaluate("Boolean(document.querySelector('#login'))"));
+  console.log("Password login, mobile layout, authenticated dashboard and logout passed.");
+  await legacyLevelFixture(b);
   }
 } finally {
   for(const release of cleanup.reverse())release();

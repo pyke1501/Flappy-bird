@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đăng nhập · Flappy Bird Admin</title><link rel="stylesheet" href="/admin/login.css"><script defer src="/admin/login.js"></script></head>
+<body><main><span aria-hidden="true" class="bird">🐤</span><h1>Flappy Bird Admin</h1>
+<form id="login" method="post" data-salt="{{ADMIN_SALT}}">
+<label for="username">Tên đăng nhập</label><input id="username" autocomplete="username" maxlength="64" required>
+<label for="password">Mật khẩu</label><input id="password" type="password" autocomplete="current-password" maxlength="256" required>
+<button id="show" type="button" aria-controls="password" aria-pressed="false">Hiện mật khẩu</button>
+<button id="submit" disabled>Đăng nhập</button><p id="message" role="status" aria-live="polite"></p>
+<noscript>Cần bật JavaScript để đăng nhập.</noscript></form><a href="/">← Quay lại game</a></main></body></html>

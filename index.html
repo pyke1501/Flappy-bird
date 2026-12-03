@@ -29,6 +29,11 @@
       </div>
     </div>
 
+    <section class="economy-strip" aria-label="Tiến trình online">
+      <button id="economyHud" type="button">Ví online · Chưa kết nối</button><span id="hudProgress"></span>
+      <aside id="economyGift" hidden><span id="legacyNotice"></span> <button id="dismissGift">Đóng</button></aside>
+      <details id="runReward" hidden><summary id="rewardHeading">Phần thưởng lượt chơi</summary><span id="rewardLines"></span> <button id="rewardRetry" hidden>Kiểm tra lại</button></details>
+    </section>
     <div class="play-area">
       <div class="cabinet">
         <canvas id="gameCanvas" width="288" height="512" aria-label="Flappy Bird. Chạm hoặc nhấn phím cách để bay."></canvas>
@@ -85,8 +90,14 @@
       <button type="button" data-tab="stats">Thống kê</button>
       <button type="button" data-tab="security">Bảo mật</button>
       <button type="button" data-tab="sync">Đồng bộ</button>
+      <button type="button" data-tab="wallet">Tài sản</button>
+      <button type="button" data-tab="level">Cấp độ</button>
     </nav>
     <p id="profileStatus" class="profile-feedback" role="status"></p>
+    <section data-panel="wallet" hidden><h3>Ví người chơi</h3><p id="walletSummary"></p>
+      <label>Lịch sử giao dịch <select id="ledgerFilter"><option value="">Tất cả</option><option value="coins">Xu</option><option value="xp">XP</option><option value="rewards">Phần thưởng</option><option value="adjustments">Điều chỉnh</option></select></label>
+      <ul id="walletHistory" class="profile-list"></ul><button id="walletPrev">Trang trước</button> <button id="walletNext">Trang sau</button></section>
+    <section data-panel="level" hidden><h3 id="levelHeading">Cấp độ</h3><progress id="levelProgress" aria-label="Tiến trình cấp độ"></progress><p id="levelSummary"></p><p id="levelRules"></p></section>
     <section data-panel="overview">
       <div class="profile-avatar-row">
         <div id="profileAvatar" role="img" aria-label="Chim đang trang bị"></div>
@@ -144,6 +155,7 @@
     <section data-panel="sync" hidden>
       <h3>Trạng thái đồng bộ</h3>
       <p id="profileConnection" class="profile-feedback" role="status"></p>
+      <p>Xu và XP gắn với hồ sơ online. Máy chủ đồng bộ tài sản khi có kết nối.</p>
       <p>Lần gần nhất <time id="profileLastSync">—</time></p>
       <p>Skin đã mở khóa, tiến độ nhiệm vụ và skin đang dùng được đồng bộ theo hồ sơ. Âm thanh, lịch sử và kỷ lục local được lưu riêng trên thiết bị.</p>
       <div class="profile-row"><button id="profileSync">Đồng bộ ngay</button><button id="profileImport" hidden>Nhập tiến trình cũ vào hồ sơ này</button></div>
@@ -156,6 +168,7 @@
   <script src="flight.js"></script>
   <script src="online.js"></script>
   <script src="profile.js"></script>
+  <script src="economy.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

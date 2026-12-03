@@ -41,7 +41,7 @@ async function profileApi(db, player, now, url) {
       db.prepare("SELECT "+metrics+" "+verifiedScores).bind(id)
     ]);
     const ranks = await Promise.all(["daily","weekly","all"].map(period=>rankings(db,period,now,id,true)));
-    return json({id,name:player.display_name,joinedAt:player.created_at,...profile.results[0],stats:summary.results[0],
+    return json({id,name:player.display_name,joinedAt:player.created_at,...profile.results[0],stats:summary.results[0],economy:await wallet(db,id),
       ranks:Object.fromEntries(["daily","weekly","all"].map((period,index)=>[period,ranks[index][0]?.rank ?? null]))});
   }
   if (path === "/api/profile/stats") {

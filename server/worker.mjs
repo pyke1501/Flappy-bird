@@ -43,16 +43,16 @@ function periodStart(period, now) {
 }
 async function rankings(db, period, now, id, personal) {
   const start = periodStart(period,now);
-  const ordered = `SELECT b.player_id,b.score,p.display_name AS name,
+  const ordered = `SELECT b.player_id,b.score,p.display_name AS name,w.level,
     ROW_NUMBER() OVER(ORDER BY b.score DESC,b.achieved_at,b.player_id) AS rank
-    FROM period_bests b JOIN players p ON p.id=b.player_id
+    FROM period_bests b JOIN players p ON p.id=b.player_id JOIN economy_wallet w ON w.player_id=p.id
     WHERE b.period=? AND b.start_at=? AND p.is_banned=0
     ORDER BY b.score DESC,b.achieved_at,b.player_id`;
-  const sql = "SELECT rank,score,name,(player_id=?) AS mine FROM (" +
+  const sql = "SELECT rank,score,name,level,(player_id=?) AS mine FROM (" +
     ordered + (personal ? ") WHERE player_id=?" : " LIMIT 100) ORDER BY rank");
   const args = [id,period,start];
   if (personal) args.push(id);
-  return (await db.prepare(sql).bind(...args).all()).results;
+  return (await db.prepare(sql).bind(...args).all()).results.map(row=>({...row,...economyTitle(row.level)}));
 }
 async function rate(db, key, now, limit) {
   const bucket = Math.floor(now/60000);
@@ -94,6 +94,7 @@ async function handle(req,env) {
   check(player,401,"Phiên online đã hết hạn hoặc chưa có danh tính");
   const expectedProfile = req.headers.get("X-Flappy-Profile");
   check(!expectedProfile || expectedProfile===player.public_code,409,"Hồ sơ đã thay đổi trên thiết bị");
+  if (path.startsWith("/api/economy/") && method==="GET") return economyApi(db,player.id,url);
   if (path.startsWith("/api/profile/") && method==="GET") return profileApi(db,player,now,url);
   if (path.startsWith("/api/auth/")) return deviceApi(db,player,now,path,method,body);
   if (path==="/api/sync/state") return syncApi(db,player,now,method,body);
@@ -120,8 +121,10 @@ async function handle(req,env) {
     check(typeof body.session === "string" && body.session.length===36,400,"Phiên không hợp lệ");
     const run = await db.prepare("SELECT * FROM game_sessions WHERE id=? AND player_id=?").bind(body.session,player.id).first();
     check(run,404,"Không tìm thấy phiên");
+    if(run.status==="verified") await db.prepare("UPDATE economy_settlements SET retries=retries+1 WHERE session_id=?").bind(run.id).run();
     check(run.status==="open",409,"Phiên đã kết thúc");
     check(run.expires_at>=now && run.game_version===Flight.version,410,"Phiên đã hết hạn");
+    check(Object.keys(body).every(key=>["session","ticks","flaps","score"].includes(key)),400,"Trường kết quả không hợp lệ");
     const score = Flight.verify(run.seed,body.ticks,body.flaps);
     const duration = Math.round(body.ticks*1000/60);
     if (score===null || "score" in body || duration > now-run.started_at+150) {
@@ -131,13 +134,15 @@ async function handle(req,env) {
     }
     const [prior, write] = await db.batch([
       db.prepare("SELECT MAX(score) AS best FROM scores WHERE player_id=? AND verification_status='verified'").bind(player.id),
-      db.prepare(`INSERT OR IGNORE INTO scores(session_id,player_id,score,duration_ms,achieved_at)
-        SELECT id,player_id,?,?,? FROM game_sessions WHERE id=? AND status='open'`).bind(score,duration,now,run.id)
+      db.prepare(`INSERT INTO scores(session_id,player_id,score,duration_ms,achieved_at)
+        SELECT id,player_id,?,?,? FROM game_sessions WHERE id=? AND status='open'
+        AND EXISTS(SELECT 1 FROM players WHERE id=game_sessions.player_id AND is_banned=0)`).bind(score,duration,now,run.id)
     ]);
     check(write.meta.changes>0,409,"Phiên đã kết thúc");
     const record = score > (prior.results[0].best ?? -1);
     const [me] = record ? await rankings(db,"all",now,player.id,true) : [];
-    return json({score,record,rank:me?.rank});
+    const [rewards,economy]=await Promise.all([settlement(db,player.id,run.id),wallet(db,player.id)]);
+    return json({verified:true,score,record,rank:me?.rank,rewards,economy});
   }
   throw new ApiError(404,"Không tìm thấy API");
 }

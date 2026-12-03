@@ -8,6 +8,8 @@ export function database(withFoundation = true) {
   sql.exec(readFileSync("migrations/0001_online.sql","utf8"));
   sql.exec(readFileSync("migrations/0002_personal_bests.sql","utf8"));
   if (withFoundation) sql.exec(readFileSync("migrations/0003_foundation.sql","utf8"));
+  if (withFoundation) sql.exec(readFileSync("migrations/0004_admin_auth.sql","utf8"));
+  if (withFoundation) sql.exec(readFileSync("migrations/0005_economy.sql","utf8"));
   function prepare(query,args=[]) {
     const stmt=sql.prepare(query);
     return {
@@ -25,7 +27,7 @@ export function database(withFoundation = true) {
 }
 export function serve(admin = {}) {
   const DB=database();
-  const files = new Set(["index.html","style.css","sound-samples.js","audio.js","skins.js","flight.js","online.js","profile.js","game.js"]);
+  const files = new Set(["index.html","style.css","sound-samples.js","audio.js","skins.js","flight.js","online.js","profile.js","economy.js","game.js"]);
   const server=createServer(async (req,res)=>{
     try {
       const url=new URL(req.url,"http://"+req.headers.host);

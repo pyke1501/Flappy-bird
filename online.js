@@ -41,6 +41,7 @@ const Online = (() => {
       .finally(() => {if (started===generation) preparing=null;});
   }
   function take() {
+    Economy.start();
     const current = ticket;
     ticket = null;
     return navigator.onLine && current?.expires > Date.now()+10000 && current.version===Flight.version ? current : null;
@@ -59,16 +60,17 @@ const Online = (() => {
       for (const entry of board.rows) {
         const row = document.createElement("li");
         row.classList.toggle("mine",Boolean(entry.mine));
-        row.textContent = "#" + entry.rank + " · " + entry.name + " · " + entry.score;
+        const badge=entry.level ? " · LV "+entry.level+" · "+entry.titleName : "";
+        row.textContent = "#" + entry.rank + " · " + entry.name + " · " + entry.score+badge;
         rows.append(row);
         if (entry.rank<=3) {
           const medal = document.createElement("span");
-          medal.textContent = ["🥇","🥈","🥉"][entry.rank-1]+" "+entry.name+" · "+entry.score;
+          medal.textContent = ["🥇","🥈","🥉"][entry.rank-1]+" "+entry.name+" · "+entry.score+badge;
           el("onlinePodium").append(medal);
         }
       }
       const me = personal.me;
-      status.textContent = (me ? "Bạn: #"+me.rank+" · "+me.score+" điểm" : "Bạn chưa có điểm trong kỳ") +
+      status.textContent = (me ? "Bạn: #"+me.rank+" · "+me.score+" điểm · LV "+me.level+" · "+me.titleName : "Bạn chưa có điểm trong kỳ") +
         " · " + new Date(board.updatedAt).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"}) +
         (board.rows.length ? "" : " · Bảng đang trống");
     } catch (error) { if (seq===requestNumber) status.textContent = error.message; }
@@ -102,12 +104,18 @@ const Online = (() => {
   });
   el("playerNameInput").addEventListener("input",() => el("playerNameInput").setCustomValidity(""));
   async function finish(ticket,ticks,flaps) {
+    const view=Economy.finish(ticket);
     if (ticket && ticks<=Flight.maxTicks && flaps.length<=6000) {
+      async function send() {
       try {
-        const result = await api("game/finish","POST",{session:ticket.session,ticks,flaps});
+        const result = await api("game/finish","POST",{session:ticket.session,ticks,flaps},view.code);
+        view.confirmed(result.rewards,result.economy);
+        if (!view.active()) return;
         if (result.record) notify("New Online Record · #"+result.rank+" · "+result.score+" điểm");
         if (visible()) refresh();
-      } catch { notify("Điểm đã lưu trên máy · Chưa xác nhận online"); }
+      } catch(error) { view.failed(error,send);if(view.active()) notify("Điểm đã lưu trên máy · Chưa xác nhận online"); }
+      }
+      await send();
     }
   }
   function notify(message) {

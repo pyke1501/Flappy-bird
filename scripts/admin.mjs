@@ -1,7 +1,9 @@
 import {moderationStatement} from "../server/admin.mjs";
+import {readFileSync} from "node:fs";
 
 const [action,id,...args] = process.argv.slice(2);
 const reads = {
+  "economy-audit":readFileSync(new URL("./economy-audit.sql",import.meta.url),"utf8"),
   rejected:"SELECT id,player_id,rejection_reason,completed_at FROM game_sessions WHERE status='rejected' ORDER BY completed_at DESC LIMIT 100",
   review:"SELECT session_id,player_id,score,duration_ms,verification_status FROM scores ORDER BY score DESC LIMIT 100"
 };
