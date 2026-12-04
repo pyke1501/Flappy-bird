@@ -139,8 +139,9 @@ test("password actor reaches existing audit trigger and safely stores literal re
 });
 
 test("build excludes fixture secrets and auth code has no application logging or HTML injection sinks",()=>{
-  for (const file of readdirSync("web-build")) {
-    const content=readFileSync("web-build/"+file,"utf8");
+  for (const file of readdirSync("web-build",{recursive:true,withFileTypes:true})) {
+    if (!file.isFile()) continue;
+    const content=readFileSync(file.parentPath+"/"+file.name,"utf8");
     for (const secret of [credentials.proof,password,verifier]) assert.ok(!content.includes(secret));
     assert.doesNotMatch(content,/pbkdf2-sha256\$600000\$[a-f0-9]{32}\$[a-f0-9]{64}/);
   }

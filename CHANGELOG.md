@@ -1,5 +1,12 @@
 # Nhật ký thay đổi
 
+## v1.2.3 — Classic Sound Effects Update
+
+- Thay năm hiệu ứng cũ bằng ba MP3 do chủ dự án cung cấp. Wing theo flap hợp lệ, point theo điểm mới và hit theo va chạm kết thúc lượt.
+- Tải sớm, giải mã và tái sử dụng buffer âm thanh. Mở khóa Web Audio từ thao tác người chơi và giới hạn số âm phát đồng thời.
+- Giữ nút âm thanh và tùy chọn đã lưu. Tắt tiếng hoặc đặt lại lượt sẽ dừng các âm đang phát. Tài nguyên đã tải có thể phát offline, gói Electron đọc trực tiếp MP3 đi kèm.
+- Bản cập nhật chỉ đổi âm thanh. Gameplay, Economy và schema D1 giữ nguyên.
+
 ## v1.2.2
 
 - Đưa Hồ sơ, Kho Skin, Bảng xếp hạng, Nhiệm vụ và nút âm thanh vào khung game. Khi đang bay chỉ giữ nút âm thanh và điểm.

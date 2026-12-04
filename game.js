@@ -242,7 +242,7 @@
 
   function scorePipe() {
     score += 1;
-    sound.playScore();
+    sound.play("point");
     if (score > bestScore) {
       bestScore = score;
       isNewBest = true;
@@ -435,7 +435,7 @@
     bird.vy = 0;
     bird.rotation = 0;
     bird.wingPhase = 0;
-    sound.playSwoosh();
+    sound.stopAll();
   }
 
   function spawnPipe(xPos) {
@@ -453,11 +453,12 @@
     if (missionsDialog.open || Foundation.isOpen() || isLeaderboardOpen()) return;
 
     if (state === STATE.READY) {
+      sound.unlock();
       onlineTicket = Online.take(forceOffline);
       if (onlineTicket===undefined) return;
       state = STATE.PLAYING;
       bird.vy = FLAP_VELOCITY;
-      sound.playFlap();
+      sound.play("wing", true);
       flight = onlineTicket ? Flight.create(onlineTicket.seed) : null;
       if (flight) {
         bird.y = flight.y;
@@ -469,12 +470,13 @@
     }
 
     if (state === STATE.PLAYING) {
+      sound.unlock();
       if (flight) {
         flight.vy = FLAP_VELOCITY;
         if (flight.ticks && flapTicks.length <= 6000 && flapTicks.at(-1) !== flight.ticks) flapTicks.push(flight.ticks);
       }
       bird.vy = FLAP_VELOCITY;
-      sound.playFlap();
+      sound.play("wing");
       return;
     }
 
@@ -488,7 +490,7 @@
 
   function triggerCrash(hitGroundDirectly) {
     if (state === STATE.DYING || state === STATE.GAME_OVER) return;
-    sound.playHit();
+    sound.play("hit");
     flashAlpha = 0.85;
     shakeFrames = 8;
 
@@ -504,7 +506,6 @@
       gameOverTimer = 0;
     } else {
       state = STATE.DYING;
-      sound.playDie();
       bird.vy = Math.max(bird.vy, 1);
     }
   }

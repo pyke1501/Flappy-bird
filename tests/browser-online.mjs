@@ -7,7 +7,9 @@ import path from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 import {database,serve} from "./local-runtime.mjs";
 import {checkProfileText,profileContrast,profileScreenshots} from "./profile-contrast.mjs";
-const profilePreview = process.env.TEST_PROFILE_PREVIEW === "1";
+import { audioBrowserFlow } from "./browser-audio.mjs";
+const audioPreview = process.env.TEST_AUDIO_PREVIEW === "1";
+const profilePreview = audioPreview || process.env.TEST_PROFILE_PREVIEW === "1";
 const economyPreview=process.env.TEST_ECONOMY_PREVIEW==="1";
 const uiBaseline=process.env.UI_BASELINE==="1";
 const reproduceHighscore=process.env.REPRODUCE_HIGHSCORE_V12==="1";
@@ -468,6 +470,16 @@ try {
     console.log("v1.2 reproduced with navigator online: "+JSON.stringify(result));
   } else if(economyPreview) {
     await previewEconomy(a,b);
+  } else if(audioPreview) {
+    await audioBrowserFlow(a,origin,waitFor);
+    await a.evaluate("Online.prepare()");
+    await a.evaluate("gameCanvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
+    await waitFor(()=>a.evaluate("rewardHeading.textContent.includes('Điểm online đã được lưu')"));
+    const {me}=await a.evaluate("Online.api('leaderboard/me?period=all')");
+    const wallet=await a.evaluate("Online.api('economy/me')");
+    assert.equal(me.score,0);
+    assert.deepEqual([wallet.balance,wallet.totalXp,wallet.level],[0,0,1]);
+    console.log("Preview HTTPS: audio, gameplay, highscore and Economy checked against isolated local API fixtures.");
   } else if (external) {
     await waitFor(()=>a.evaluate("Boolean(localStorage.getItem('flappy_v11_owner'))"));
     let verified = false;
@@ -520,15 +532,6 @@ try {
     const count=await a.evaluate("document.querySelector('[data-category="+type+"]').click();missionsList.querySelectorAll('canvas').length");
     assert.equal(count,10);
   }
-  assert.equal(await a.evaluate(`(async()=>{
-    const decoder=new OfflineAudioContext(1,44100,44100);
-    for(const encoded of Object.values(SOUND_SAMPLES)) {
-      const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
-      const sound=await decoder.decodeAudioData(bytes.buffer);
-      if (!sound.getChannelData(0).some(v=>Math.abs(v)>0.01)) return false;
-    }
-    return Object.keys(SOUND_SAMPLES).length===5;
-  })()`),true);
   await a.evaluate("closeMissionsBtn.click();muteBtn.click();muteBtn.click()");
   assert.equal(await a.evaluate("localStorage.getItem('flappy_bird_best_score_v1')"),"61");
   assert.equal(await a.evaluate("localStorage.getItem('flappy_bird_color_v1')"),"eagle");
@@ -564,6 +567,7 @@ try {
   await legacyLevelFixture(b);
   await delayedStartRegression(b);
   await offlineReplayButton(b);
+  await audioBrowserFlow(await browser(false),origin,waitFor);
   }
 } finally {
   for(const release of cleanup.reverse())release();
