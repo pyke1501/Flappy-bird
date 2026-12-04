@@ -9,9 +9,11 @@ import {database,serve} from "./local-runtime.mjs";
 import {checkProfileText,profileContrast,profileScreenshots} from "./profile-contrast.mjs";
 import { audioBrowserFlow } from "./browser-audio.mjs";
 import { proceedToReady, welcomeAssetFailure, welcomeBrowserFlow, welcomeCapture, welcomeOffline } from "./browser-welcome.mjs";
+import { shopBrowserFlow, shopCapture } from "./browser-shop.mjs";
 const audioPreview = process.env.TEST_AUDIO_PREVIEW === "1";
 const welcomePreview = process.env.TEST_WELCOME_PREVIEW === "1";
-const profilePreview = welcomePreview || audioPreview || process.env.TEST_PROFILE_PREVIEW === "1";
+const shopPreview = process.env.TEST_SHOP_PREVIEW === "1";
+const profilePreview = shopPreview || welcomePreview || audioPreview || process.env.TEST_PROFILE_PREVIEW === "1";
 const economyPreview=process.env.TEST_ECONOMY_PREVIEW==="1";
 const uiBaseline=process.env.UI_BASELINE==="1";
 const reproduceHighscore=process.env.REPRODUCE_HIGHSCORE_V12==="1";
@@ -457,6 +459,9 @@ async function adminBrowserFlow(client) {
     await client.evaluate("Array.from(document.querySelectorAll('#filters button')).find(b=>b.textContent==='Nhật ký điều chỉnh').click()");
     await waitFor(()=>client.evaluate("content.textContent.includes('Khôi phục ví cục bộ')"));
     console.log("Admin Economy overview, ledger, reversal, restore and operation audit passed.");
+    await client.evaluate("document.querySelector('[data-page=\"shop/overview\"]').click()");
+    await waitFor(()=>client.evaluate("content.textContent.includes('0 sai lệch') && content.textContent.includes('Vietnam Heritage')"));
+    await shopCapture(client,"admin-shop");
   } finally { globalThis.fetch = originalFetch; }
 }
 
@@ -496,6 +501,8 @@ try {
     assert.equal(result.gameOver,true);
     assert.match(result.status,/Ngoại tuyến/);
     console.log("v1.2 reproduced with navigator online: "+JSON.stringify(result));
+  } else if(shopPreview) {
+    await shopBrowserFlow(a,DB,waitFor);
   } else if(economyPreview) {
     await previewEconomy(a,b);
   } else if(audioPreview || welcomePreview) {
@@ -602,6 +609,8 @@ try {
   for (const mode of ["404","decode","slow"]) await welcomeAssetFailure(await browser(true,mode),mode,waitFor);
   await welcomeOffline(await browser(true),waitFor);
   console.log("Welcome: touch works with missing, undecodable or delayed artwork; play and retry work offline.");
+  admin.DB=database();
+  await shopBrowserFlow(await browser(false),admin.DB,waitFor);
   }
 } finally {
   for(const release of cleanup.reverse())release();

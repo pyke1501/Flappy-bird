@@ -65,6 +65,7 @@ const Foundation = (() => {
     clearTimeout(timer);
     owner = code;
     Economy.scope(code);
+    Shop.scope(code);
     storageSet("owner",code);
     local = safeState(storageGet(scope()) || (owner ? null : legacy));
     lastSync = local.updatedAt;

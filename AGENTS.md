@@ -18,7 +18,8 @@
 - Ghi điểm, settlement, ledger và biến động ví trong cùng giao dịch D1. Dùng khóa idempotency và ràng buộc claim. Xu và XP trong ví phải bằng tổng delta ledger. Giữ giao dịch gốc bất biến và điều chỉnh bằng giao dịch đối ứng có nguồn, quyền hạn và audit. Admin không được cấp xu hoặc XP tùy ý.
 - Giữ tách biệt phiên người chơi và Admin. Bảo toàn kiểm tra hostname HTTPS, Origin, cookie an toàn, hạn và thu hồi phiên, giới hạn đăng nhập và fail-closed. Dự án dùng chế độ mật khẩu cho Admin, với Access là chế độ tùy chọn.
 - Giữ mật khẩu, proof đăng nhập, verifier, recovery code, API token, file môi trường, database và bản sao lưu ngoài Git, build, log và báo cáo. Khi audit Cloudflare, chỉ kiểm tra tên Secret và dùng truy vấn SELECT tổng hợp.
-- Giữ nguyên migration đã phát hành 0001–0005. Dùng migration bổ sung cho thay đổi schema có phê duyệt. Xác nhận DB đích và mốc phục hồi trước khi thực hiện thao tác ghi đã được duyệt.
+- Giữ nguyên migration đã phát hành. 0006 là World of Cosmetics. Dùng migration bổ sung cho thay đổi schema có phê duyệt. Xác nhận DB đích và mốc phục hồi trước khi ghi.
+- Giá Shop và quyền sở hữu do D1 quyết định. Debit, purchase và inventory commit cùng giao dịch. Giữ `balance = earned − revoked − spent` và đối chiếu với tổng delta ledger. Nếu thu hồi làm ví âm, chuyển sang rà soát và giữ lịch sử mua.
 
 ## Git, kiểm thử và triển khai
 
@@ -26,4 +27,4 @@
 - Dùng Node 24 và lockfile hiện có. Chạy `npm.cmd test` và `npm.cmd run test:browser`. Với thay đổi Worker hoặc D1, chạy `node tests/pages-smoke.mjs` trên Wrangler Pages dev với database fixture và binding local riêng. Kiểm tra bố cục dọc và ngang, focus, điểm online, retry, offline, ví, quyền Admin và đối soát ledger theo phạm vi thay đổi.
 - Project Pages là `flappy-bird`. Preview dùng nhánh Pages `leaderboard-preview` và D1 `flappy-bird-preview`. Production dùng nhánh Pages `main` và D1 `flappy-bird-production`. Xác minh project, nhánh, database ID, binding và Secret đúng môi trường. Dùng build mới từ commit xác định.
 - Mọi deploy, migration, thay đổi Secret, rollback hoặc ghi dữ liệu Production cần chủ dự án phê duyệt. Trước khi thực thi, xác nhận backup hoặc bookmark, khả năng phục hồi và bản rollback tương thích. Sau phát hành, kiểm tra HTTPS, highscore, Economy, Admin và ledger.
-- Ghi rõ kết quả kiểm thử của môi trường hiện tại, kiểm thử lịch sử và các mục chưa xác minh. Tiếp tục theo roadmap đã duyệt. Chốt thiết kế và cân bằng Economy trước khi viết Quest Update v1.3.
+- Ghi rõ kết quả kiểm thử của môi trường hiện tại, kiểm thử lịch sử và các mục chưa xác minh. Tiếp tục theo [roadmap đã duyệt](ROADMAP.md). Chốt thiết kế và cân bằng Economy trước khi viết Quest Update v1.4.

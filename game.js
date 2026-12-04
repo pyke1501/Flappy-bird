@@ -98,6 +98,7 @@
   };
 
   let pipes = [];
+  let roundCosmetics = {}, visuals = {};
   let onlineTicket, flight, flapTicks, remainder;
 
   // Initialize persisted settings
@@ -175,6 +176,7 @@
     selections[type] = choice;
     if (type === "bird") updateColorButtons();
     Foundation.equip(type,choice);
+    Shop.clearSlot(type);
   }
 
   function renderMissions() {
@@ -397,6 +399,8 @@
     skinCategory=shop?"bird":"pipe";
     document.getElementById("missionsTitle").textContent=shop?"Kho Skin":"Nhiệm vụ";
     document.getElementById("missionsDescription").textContent=shop?"Xem trước và trang bị skin đã mở khóa.":"Vượt các mốc trong một lượt chơi để mở khóa skin.";
+    document.getElementById("shopMode").hidden=!shop;
+    Shop.setOpen(false);
     renderMissions();
     missionsDialog.showModal();
   }
@@ -483,6 +487,7 @@
       onlineTicket = Online.take(forceOffline);
       if (onlineTicket===undefined) return;
       state = STATE.PLAYING;
+      roundCosmetics = Shop.active();
       bird.vy = FLAP_VELOCITY;
       sound.play("wing", true);
       flight = onlineTicket ? Flight.create(onlineTicket.seed) : null;
@@ -692,6 +697,10 @@
 
   // Drawing helpers
   function drawSkyAndScenery() {
+    if (visuals.background) {
+      CosmeticArt.sky(ctx,visuals.background,WIDTH,PLAYABLE_HEIGHT,reducedMotion.matches?0:lastTime);
+      return;
+    }
     const theme = selections.background === "auto"
       ? CLASSIC_SCENERY[isNight ? "night" : "day"]
       : BACKGROUND_THEMES[selections.background];
@@ -906,11 +915,14 @@
 
   function drawPipes() {
     const theme = PIPE_THEMES[selections.pipe];
+    const draw = visuals.pipe
+      ? (x,y,w,h,bottom)=>CosmeticArt.pipe(ctx,visuals.pipe,x,y,w,h,bottom)
+      : (x,y,w,h,bottom)=>drawPipeSegment(ctx,theme,x,y,w,h,bottom);
     for (const p of pipes) {
-      drawPipeSegment(ctx, theme, p.x, -2, PIPE_WIDTH, p.topHeight + 2, true);
+      draw(p.x, -2, PIPE_WIDTH, p.topHeight + 2, true);
       const bottomY = p.topHeight + PIPE_GAP;
       const bottomH = PLAYABLE_HEIGHT - bottomY;
-      drawPipeSegment(ctx, theme, p.x, bottomY, PIPE_WIDTH, bottomH + 2, false);
+      draw(p.x, bottomY, PIPE_WIDTH, bottomH + 2, false);
     }
   }
 
@@ -947,7 +959,8 @@
     ctx.save();
     ctx.translate(bird.x, bird.y);
     ctx.rotate(bird.rotation);
-    drawBirdSprite(ctx, theme, bird.wingPhase);
+    if (visuals.bird) CosmeticArt.bird(ctx,visuals.bird,0,0,reducedMotion.matches?0:lastTime);
+    else drawBirdSprite(ctx, theme, bird.wingPhase);
     ctx.restore();
   }
 
@@ -1258,6 +1271,7 @@
   }
 
   function render() {
+    visuals = (state === STATE.READY || state === STATE.GAME_OVER) ? Shop.active() : roundCosmetics;
     ctx.save();
 
     if (shakeFrames > 0) {
@@ -1269,6 +1283,7 @@
     drawSkyAndScenery();
     drawPipes();
     drawGround();
+    if (visuals.trail && state === STATE.PLAYING) CosmeticArt.trail(ctx,visuals.trail,bird.x,bird.y,lastTime);
     drawBird();
     drawScoreHUD();
 

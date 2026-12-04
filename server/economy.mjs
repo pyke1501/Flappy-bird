@@ -13,7 +13,7 @@ function walletSummary(w) {
   const nextLevelXp=100+50*(level-1);
   const currentLevelXp=w.total_xp-levelStartXp;
   return {...economyTitle(level),balance:w.balance,totalXp:w.total_xp,
-    lifetimeEarned:w.earned,lifetimeRevoked:w.revoked,lifetimeSpent:0,revision:w.revision,updatedAt:w.updated_at,
+    lifetimeEarned:w.earned,lifetimeRevoked:w.revoked,lifetimeSpent:w.spent ?? 0,revision:w.revision,updatedAt:w.updated_at,
     levelStartXp,currentLevelXp,nextLevelXp,remainingXp:nextLevelXp-currentLevelXp,
     progressPercent:100*currentLevelXp/nextLevelXp};
 }
@@ -35,7 +35,8 @@ async function economyHistory(db,id,url) {
   const where=["created_at>=?"], args=[since];
   if (id) {where.push("player_id=?"); args.push(id);}
   if (kind) {where.push("kind=?");args.push(kind);}
-  if(asset==="rewards") where.push("operation_id IS NULL");
+  if(asset==="rewards") where.push("operation_id IS NULL AND kind NOT IN ('SHOP_PURCHASE','COLLECTION_PURCHASE')");
+  else if(asset==="purchases") where.push("kind IN ('SHOP_PURCHASE','COLLECTION_PURCHASE')");
   else if(asset==="adjustments") where.push("operation_id IS NOT NULL");
   else if (asset) {check(["coins","xp"].includes(asset),400,"Bộ lọc không hợp lệ");where.push(asset+"<>0");}
   const {results}=await db.prepare("SELECT id,player_id,session_id,kind,coins,xp,threshold,source_id,rules_version,created_at FROM economy_transactions WHERE "+
@@ -72,7 +73,9 @@ async function adjustmentPreview(db,id) {
   const afterLevel=(await db.prepare("SELECT CAST((sqrt(9+4*(?/25))-1)/2 AS INTEGER) AS level").bind(afterXp).first()).level;
   return {...reward,action:row.reversed?"restore":"revoke",revision:row.revision,balance:row.balance,totalXp:row.total_xp,
     afterBalance:row.balance+sign*reward.totalCoins,afterXp,afterTitle:economyTitle(afterLevel),
-    blocked:row.dependent ? "Cần rà soát quyền thưởng của lượt chơi phát sinh sau." : row.score===0 ? "Lượt này không có thưởng." : null};
+    blocked:row.dependent ? "Cần rà soát quyền thưởng của lượt chơi phát sinh sau." :
+      row.score===0 ? "Lượt này không có thưởng." :
+      row.balance+sign*reward.totalCoins<0 ? "Ví không đủ xu sau khi mua vật phẩm. Cần rà soát giao dịch." : null};
 }
 async function economyAdjust(req,db,actor,now,action) {
   const b=await readBody(req,2048);

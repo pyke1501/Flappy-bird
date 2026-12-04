@@ -68,7 +68,7 @@ async function handle(req,env) {
   if (!path.startsWith("/api/")) return env.ASSETS.fetch(req);
   const db = env.DB, now = Date.now(), method = req.method;
   const token = req.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-flappy=([a-f0-9]{64})(?:;|$)/)?.[1];
-  const foundation = /^\/api\/(profile|auth|sync)\//.test(path);
+  const foundation = /^\/api\/(profile|auth|sync|shop)\//.test(path);
   if (method !== "GET") {
     const origin = req.headers.get("Origin");
     check(origin===url.origin || (!origin && !foundation && !req.headers.has("Sec-Fetch-Site")),403,"Nguồn không hợp lệ");
@@ -95,6 +95,7 @@ async function handle(req,env) {
   const expectedProfile = req.headers.get("X-Flappy-Profile");
   check(!expectedProfile || expectedProfile===player.public_code,409,"Hồ sơ đã thay đổi trên thiết bị");
   if (path.startsWith("/api/economy/") && method==="GET") return economyApi(db,player.id,url);
+  if (path.startsWith("/api/shop/")) return shopApi(db,player,url,method,body,now);
   if (path.startsWith("/api/profile/") && method==="GET") return profileApi(db,player,now,url);
   if (path.startsWith("/api/auth/")) return deviceApi(db,player,now,path,method,body);
   if (path==="/api/sync/state") return syncApi(db,player,now,method,body);

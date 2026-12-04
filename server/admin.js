@@ -168,7 +168,19 @@ function filters() {
     }
     form.append(menu);
   }
-  if (section.endsWith("overview")) form.append(select("Kỳ biểu đồ","days",[["7","7 ngày"],["30","30 ngày"]]));
+  if(section.startsWith("shop/")) {
+    const menu=node("nav");
+    for(const [key,name] of [["overview","Danh mục & đối soát"],["purchases","Giao dịch mua"],["inventory","Kho đồ"]]) {
+      const button=node("button",name);button.type="button";button.onclick=()=>show("shop/"+key);menu.append(button);
+    }
+    form.append(menu);
+    if(section!=="shop/overview") {
+      const label=node("label","Mã hồ sơ ");
+      const input=node("input");input.name="code";input.maxLength=27;
+      label.append(input);form.append(label,node("button","Tìm kiếm"));
+    }
+  }
+  if (section.endsWith("overview") && section!=="shop/overview") form.append(select("Kỳ biểu đồ","days",[["7","7 ngày"],["30","30 ngày"]]));
   if (section==="scores") form.append(select("Trạng thái","status",[["verified","Đã xác minh"],["hidden","Đã ẩn"]]));
   if (section==="players" || section==="economy/players") {
     const label = node("label","Mã hoặc biệt danh ");
@@ -182,6 +194,20 @@ function filters() {
   }
   el("filters").replaceWith(form);
 }
+function renderShop(result) {
+  if(section==="shop/overview") return [
+    node("h2","Cửa hàng · "+result.catalog.version),
+    node("p",n(result.summary.purchases)+" giao dịch · "+n(result.summary.spent)+" xu đã tiêu · "+n(result.issue.mismatches)+" sai lệch"),
+    node("h3","Vật phẩm phổ biến"),table(["Vật phẩm","Lượt mua"],result.popular.map(row=>[row.name,n(row.sales)])),
+    node("h3","Bộ sưu tập"),table(["Bộ","Giá","Trạng thái"],result.catalog.collections.map(row=>[row.name,n(row.price),row.active?"Đang bán":"Ngừng bán"])),
+    node("h3","Danh mục"),table(["Vật phẩm","Nhóm","Giá","Độ hiếm","Trạng thái"],
+      result.catalog.items.map(row=>[row.name,row.slot,n(row.price),row.rarity,row.active?"Đang bán":"Ngừng bán"])),
+  ];
+  if(section==="shop/inventory") return [table(["Hồ sơ","Vật phẩm","Nhóm","Mã mua","Thời điểm"],
+    result.rows.map(row=>[row.public_code,row.name,row.slot,row.purchase_id,date(row.created_at)]))];
+  return [table(["Hồ sơ","Mã mua","Người chơi đã mua","Giá","Ledger","Catalog","Thời điểm"],
+    result.rows.map(row=>[row.public_code,row.id,row.target,n(row.price),n(row.ledger),row.catalog_version,date(row.created_at)]))];
+}
 async function load(message = "") {
   const request = ++seq;
   el("status").textContent = "Đang tải "+(pages[section] || "kinh tế").toLowerCase()+"…";
@@ -192,7 +218,8 @@ async function load(message = "") {
   try {
     const result = await api(section+"?"+params);
     if (request!==seq) return;
-    el("content").replaceChildren(...(section.startsWith("economy/") ? renderEconomy(section.slice(8),result) : section==="overview" ? overview(result) : [listing(result.rows)]));
+    el("content").replaceChildren(...(section.startsWith("shop/") ? renderShop(result) :
+      section.startsWith("economy/") ? renderEconomy(section.slice(8),result) : section==="overview" ? overview(result) : [listing(result.rows)]));
     el("pagination").hidden = !Array.isArray(result.rows);
     el("pageLabel").textContent = "Trang "+page;
     el("prev").disabled = page<=1;

@@ -1,5 +1,11 @@
 # Quản trị Flappy Bird
 
+## Cửa hàng v1.3.0
+
+Mở **Cửa hàng** để xem catalog, giá, trạng thái bán, số lượt mua, xu đã tiêu, vật phẩm phổ biến và sai lệch đối soát. **Giao dịch mua** và **Kho đồ** tra theo mã hồ sơ, có phân trang. Mỗi giao dịch có mã mua, phiên bản catalog và delta ledger tương ứng.
+
+Chỉnh giá hoặc ngừng bán phát hành theo catalog version qua migration bổ sung đã duyệt. Khi thu hồi thưởng mà ví thiếu xu do đã mua vật phẩm, đối chiếu nguồn và lịch sử rồi xử lý theo phê duyệt. Cửa hàng Admin là màn hình chỉ đọc.
+
 ## Kinh tế v1.2
 
 Sau khi đăng nhập, mở **Kinh tế**. Tổng quan cho biết xu lưu hành (tổng ví), xu phát hành ban đầu, thu hồi ròng, tổng XP, số chủ ví có tài sản và phân bố cấp. Biểu đồ 7/30 ngày tính theo ngày Việt Nam. Khôi phục là đối ứng của thu hồi. Chỉ số số thao tác đếm operation; số giao dịch đếm từng dòng ledger, nên một lần thu hồi có thể tạo nhiều dòng.
