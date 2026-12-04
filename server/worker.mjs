@@ -68,7 +68,7 @@ async function handle(req,env) {
   if (!path.startsWith("/api/")) return env.ASSETS.fetch(req);
   const db = env.DB, now = Date.now(), method = req.method;
   const token = req.headers.get("Cookie")?.match(/(?:^|;\s*)__Host-flappy=([a-f0-9]{64})(?:;|$)/)?.[1];
-  const foundation = /^\/api\/(profile|auth|sync)\//.test(path);
+  const foundation = /^\/api\/(profile|auth|sync|shop)\//.test(path);
   if (method !== "GET") {
     const origin = req.headers.get("Origin");
     check(origin===url.origin || (!origin && !foundation && !req.headers.has("Sec-Fetch-Site")),403,"Nguồn không hợp lệ");
@@ -76,8 +76,16 @@ async function handle(req,env) {
   const ip = await hash(req.headers.get("CF-Connecting-IP") || "local");
   await rate(db,"api:"+ip,now,180);
   const player = await getAuthenticatedPlayer(db,token,now);
-  check(!player?.is_banned,403,"Người chơi đã bị khóa");
+  const accountPath=path.startsWith("/api/auth/") ? path.slice(10) : "";
+  check(!player?.is_banned || accountPath==="logout" || accountPath==="login",403,"Người chơi đã bị khóa");
   const body = method === "GET" ? {} : await readBody(req,foundation ? 4096 : 40000);
+  if (accountPaths.has(accountPath)) {
+    check(url.protocol==="https:" || ["localhost","127.0.0.1"].includes(url.hostname),403,"Cần kết nối HTTPS.");
+    check(accountPath!=="register" || !token || player,401,"Phiên khách đã hết hạn. Hãy khôi phục hồ sơ hoặc đăng xuất.");
+    const owner=req.headers.get("X-Flappy-Profile");
+    check(!owner || owner===player?.public_code,409,"Hồ sơ đã thay đổi trên thiết bị");
+    return accountsApi(db,player,now,ip,accountPath,method,body);
+  }
   if (path==="/api/auth/recovery/restore" && method==="POST") return restoreIdentity(db,player,now,ip,body);
   if (path === "/api/players" && method === "POST") {
     if (player) return json({name:player.display_name});
@@ -95,9 +103,10 @@ async function handle(req,env) {
   const expectedProfile = req.headers.get("X-Flappy-Profile");
   check(!expectedProfile || expectedProfile===player.public_code,409,"Hồ sơ đã thay đổi trên thiết bị");
   if (path.startsWith("/api/economy/") && method==="GET") return economyApi(db,player.id,url);
+  if (path.startsWith("/api/shop/")) return shopApi(db,player,url,method,body,now);
   if (path.startsWith("/api/profile/") && method==="GET") return profileApi(db,player,now,url);
   if (path.startsWith("/api/auth/")) return deviceApi(db,player,now,path,method,body);
-  if (path==="/api/sync/state") return syncApi(db,player,now,method,body);
+  if (path==="/api/sync/state" || (path==="/api/sync/me" && method==="GET")) return syncApi(db,player,now,method,body);
   if (path === "/api/players/me" && method === "GET") return json({name:player.display_name});
   if (path === "/api/players/me" && method === "PATCH") {
     const name = nickname(body.name);

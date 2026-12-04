@@ -21,7 +21,8 @@ function statsStart(filter, now) {
 async function getAuthenticatedPlayer(db, token, now) {
   if (!token) return null;
   const player = await db.prepare(`SELECT p.id,p.display_name,p.is_banned,p.created_at,
-    a.id AS device_id,a.last_seen_at,f.public_code FROM player_auth_sessions a JOIN players p ON p.id=a.player_id
+    a.id AS device_id,a.last_seen_at,f.public_code,
+    EXISTS(SELECT 1 FROM player_accounts c WHERE c.player_id=p.id) AS registered FROM player_auth_sessions a JOIN players p ON p.id=a.player_id
     JOIN player_profiles f ON f.player_id=p.id WHERE a.credential_hash=? AND a.revoked_at IS NULL AND a.expires_at>?`).bind(await hash(token),now).first();
   if (player && player.last_seen_at <= now-3600000) {
     await db.prepare("UPDATE player_auth_sessions SET last_seen_at=? WHERE id=? AND last_seen_at<=?")
@@ -88,6 +89,7 @@ async function restoreIdentity(db, player, now, ip, body) {
   const row = await db.prepare(`INSERT INTO player_auth_sessions(player_id,credential_hash,created_at,last_seen_at,expires_at)
     SELECT p.id,?,?,?,? FROM player_recovery_credentials r JOIN players p ON p.id=r.player_id
     WHERE r.recovery_hash=? AND p.is_banned=0
+    AND NOT EXISTS(SELECT 1 FROM player_accounts WHERE player_id=p.id)
     AND (? IS NULL OR p.id=? OR ?=1)
     AND (SELECT COUNT(*) FROM player_auth_sessions WHERE player_id=p.id AND revoked_at IS NULL AND expires_at>?)<100
     RETURNING player_id AS id`)
@@ -101,7 +103,7 @@ async function deviceApi(db, player, now, path, method, body) {
   const id = player.id;
   if (method==="GET" && path==="/api/auth/recovery/status") {
     const row = await db.prepare("SELECT created_at AS createdAt FROM player_recovery_credentials WHERE player_id=?").bind(id).first();
-    return json({configured:Boolean(row),createdAt:row?.createdAt ?? null});
+    return json({configured:Boolean(row),createdAt:row?.createdAt ?? null,account:await accountSummary(db,id)});
   }
   if (method==="GET" && path==="/api/auth/devices") {
     const {results} = await db.prepare(`SELECT id,created_at AS createdAt,last_seen_at AS lastSeenAt,
@@ -153,9 +155,17 @@ function shapeSync(row) {
     equipment:row ? JSON.parse(row.equipment) : {...defaultEquipment},updatedAt:row?.updated_at ?? null,source:"legacy"};
 }
 async function syncApi(db, player, now, method, body) {
-  const get = () => db.prepare("SELECT revision,progress,unlocked,equipment,updated_at FROM player_sync_state WHERE player_id=?").bind(player.id).first();
-  const current = shapeSync(await get());
-  current.ownerCode = player.public_code;
+  const get = async () => {
+    const state=shapeSync(await db.prepare("SELECT revision,progress,unlocked,equipment,updated_at FROM player_sync_state WHERE player_id=?").bind(player.id).first());
+    if(player.registered) {
+      const {best}=await db.prepare("SELECT MAX(score) AS best "+verifiedScores).bind(player.id).first();
+      state.progress=Math.max(state.progress,Math.min(missionCap,best ?? 0));
+      state.unlocked=[...new Set([...state.unlocked,...unlockedAt(state.progress)])].sort();
+      state.source="account";
+    }
+    return {...state,ownerCode:player.public_code};
+  };
+  const current = await get();
   if (method==="GET") return json(current);
   check(method==="POST",405,"Phương thức không hợp lệ");
   await rate(db,"sync:"+player.id,now,20);
@@ -168,8 +178,8 @@ async function syncApi(db, player, now, method, body) {
     400,"Dữ liệu đồng bộ không hợp lệ");
   check(body.ownerCode===player.public_code,409,"Hồ sơ đã thay đổi");
   if (body.revision!==current.revision) return json({error:"Xung đột đồng bộ",state:current},409);
-  const progress = Math.max(body.progress,current.progress);
-  const unlocked = [...new Set([...current.unlocked,...body.unlocked,...unlockedAt(progress)])].sort();
+  const progress = player.registered ? current.progress : Math.max(body.progress,current.progress);
+  const unlocked = [...new Set([...current.unlocked,...(player.registered ? [] : body.unlocked),...unlockedAt(progress)])].sort();
   const equipment = {...current.equipment};
   for (const [kind,id] of Object.entries(body.equipment)) {
     check(unlocked.includes(kind+":"+id),400,"Skin chưa được mở khóa");
@@ -182,6 +192,6 @@ async function syncApi(db, player, now, method, body) {
         .bind(player.id,progress,JSON.stringify(unlocked),JSON.stringify(equipment),now).run()
     : await db.prepare("UPDATE player_sync_state SET revision=revision+1,progress=?,unlocked=?,equipment=?,updated_at=? WHERE player_id=? AND revision=?")
         .bind(progress,JSON.stringify(unlocked),JSON.stringify(equipment),now,player.id,current.revision).run();
-  if (!result.meta.changes) return json({error:"Xung đột đồng bộ",state:{...shapeSync(await get()),ownerCode:player.public_code}},409);
+  if (!result.meta.changes) return json({error:"Xung đột đồng bộ",state:await get()},409);
   return json({...current,revision:current.revision+1,progress,unlocked,equipment,updatedAt:now});
 }

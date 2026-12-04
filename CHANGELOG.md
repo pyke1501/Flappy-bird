@@ -1,5 +1,26 @@
 # Nhật ký thay đổi
 
+## v1.3.2 — Simple Account & Cloud Save
+
+- Thêm đăng ký, đăng nhập và chơi khách từ Welcome. Nâng cấp giữ Player ID và tài sản của hồ sơ khách.
+- Tải hồ sơ, kỷ lục online, ví, skin thành tích, kho đồ và trang bị từ D1. Thêm đổi mật khẩu, mã khôi phục và đăng xuất tất cả thiết bị.
+- Thêm tài khoản người chơi vào Admin Dashboard để tìm kiếm, khóa, quản lý phiên và hỗ trợ đặt lại mật khẩu.
+
+## v1.3.1 — World of Cosmetics Art Overhaul
+
+Phát hành Production ngày 04/12/2026 từ tag `v1.3.1` và commit `a11f38d`. Migration 0006 đưa Shop Engine và danh mục 40 vật phẩm vào Production. [Deployment a11f38d](https://87ddc047.flappy-bird-bfw.pages.dev/)
+
+- Thiết kế lại 40 vật phẩm của 10 bộ. Chim Lạc dùng sáu tư thế cánh khắc nổi. Chín bộ tiếp theo có chim, chướng ngại, nền và vệt chuyển động riêng.
+- Cửa hàng hiển thị tranh từng bộ, độ hiếm và tiến độ sở hữu trong khung game. Thumbnail, xem trước và gameplay dùng chung hình ảnh.
+- Đóng gói atlas cho web và Electron. Renderer hỗ trợ giảm chuyển động và tải ảnh thất bại. [Bảng so sánh trước/sau và kết quả kiểm thử](ART-OVERHAUL.md)
+
+## v1.3.0 — World of Cosmetics
+
+- Thêm Cửa hàng trong Kho Skin với 40 vật phẩm thuộc 10 bộ sưu tập và xem trước bằng Canvas.
+- Mua lẻ và mua bộ bằng xu. Mua phần còn thiếu theo giá server, có lịch sử, retry cùng mã và ghi ledger nguyên tử.
+- Thêm inventory, trang bị theo hồ sơ, sử dụng cosmetic đã lưu khi offline và báo cáo Cửa hàng trong Admin.
+- Migration 0006 bổ sung catalog, quyền sở hữu và tổng xu đã tiêu. Quest Update chuyển sang v1.4.
+
 ## v1.2.4 — Poster Welcome Screen Update
 
 - Thêm màn hình chào pixel arcade trong khung game với cảnh Canvas, chim vỗ cánh, mây trôi và tiêu đề pixel.

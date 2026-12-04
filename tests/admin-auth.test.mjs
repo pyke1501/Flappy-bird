@@ -31,6 +31,36 @@ function fixture() {
 }
 const session="/api/admin/auth/session", overview="/api/admin/overview";
 
+test("Admin can issue a single-use account reset ticket and audit it without changing the wallet",async()=>{
+  const {env,request,signIn}=fixture();
+  const secret=crypto.randomUUID();
+  const registered=await request("/api/auth/register",{body:{username:"reset_admin_test",password:secret}});
+  assert.equal(registered.status,201);
+  const playerCookie=registered.headers.get("set-cookie").split(";")[0];
+  const id=env.DB.sql.prepare("SELECT player_id FROM player_accounts WHERE username=?").get("reset_admin_test").player_id;
+  const accountApi="/api/admin/accounts";
+  assert.equal((await request(accountApi,{cookie:playerCookie})).status,401);
+  const cookie=await signIn();
+  const originalWallet=env.DB.sql.prepare("SELECT * FROM player_wallets WHERE player_id=?").get(id);
+  const {rows}=await (await request(accountApi+"?q=reset_admin",{cookie})).json();
+  assert.equal(rows[0].username,"reset_admin_test");
+  assert.ok(!Object.hasOwn(rows[0],"password_hash"));
+  const reset={id,action:"reset",reason:"Verified fixture owner"};
+  assert.equal((await request(accountApi,{cookie,body:reset,site:"https://other.test"})).status,403);
+  const issued=await request(accountApi,{cookie,body:reset});
+  assert.equal(issued.status,200);
+  const {code}=await issued.json();
+  assert.match(code,/^FB-RS-/);
+  const newPassword=crypto.randomUUID();
+  assert.equal((await request("/api/auth/recover",{body:{code,password:newPassword}})).status,200);
+  assert.equal((await request("/api/auth/recover",{body:{code,password:newPassword}})).status,401);
+  assert.equal((await request("/api/profile/me",{cookie:playerCookie})).status,401);
+  const audit=await (await request(accountApi+"?id="+id,{cookie})).json();
+  assert.ok(audit.rows.some(row=>row.action==="reset" && row.reason===reset.reason));
+  assert.ok(!JSON.stringify(audit).includes(code));
+  assert.deepEqual(env.DB.sql.prepare("SELECT * FROM player_wallets WHERE player_id=?").get(id),originalWallet);
+});
+
 test("two authenticated admin sessions cannot double-revoke or over-restore a settlement",async()=>{
   const {env,request,signIn}=fixture();
   const first=await signIn(), second=await signIn();

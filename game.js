@@ -98,6 +98,7 @@
   };
 
   let pipes = [];
+  let roundCosmetics = {}, visuals = {};
   let onlineTicket, flight, flapTicks, remainder;
 
   // Initialize persisted settings
@@ -115,6 +116,7 @@
   updateColorButtons();
   Foundation.init({
     best:()=>bestScore,originalEquipment:()=>({...selections}),equipment:()=>({...selections}),
+    acceptOnlineBest:value=>{if(value>bestScore){bestScore=value;saveBestScore(value);}},
     avatar:()=>drawSkinPreview("bird",selections.bird,BIRD_THEMES[selections.bird]),
     apply:equipment=>{
       for (const [kind,id] of Object.entries(equipment)) {
@@ -124,6 +126,7 @@
       if (missionsDialog.open) renderMissions();
     }
   });
+  Account.init();
   welcomeTitle.addEventListener("error", () => {
     welcomeTitle.replaceWith(document.createTextNode(welcomeTitle.alt));
   });
@@ -133,7 +136,7 @@
 
   function loadBestScore() {
     try {
-      const val = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10);
+      const val = parseInt(localStorage.getItem(Account.key(STORAGE_KEY)) || "0", 10);
       return Number.isFinite(val) && val > 0 ? val : 0;
     } catch (_) {
       return 0;
@@ -142,7 +145,7 @@
 
   function saveBestScore(val) {
     try {
-      localStorage.setItem(STORAGE_KEY, String(val));
+      localStorage.setItem(Account.key(STORAGE_KEY), String(val));
     } catch (_) {}
   }
 
@@ -153,7 +156,7 @@
   function loadSelection(type) {
     const { storageKey, fallback } = APPEARANCE[type];
     try {
-      const saved = localStorage.getItem(storageKey);
+      const saved = localStorage.getItem(Account.key(storageKey));
       const {themes} = APPEARANCE[type];
       if (Object.hasOwn(themes,saved) && bestScore >= (themes[saved].threshold || 0)) return saved;
     } catch (_) {
@@ -175,6 +178,7 @@
     selections[type] = choice;
     if (type === "bird") updateColorButtons();
     Foundation.equip(type,choice);
+    Shop.clearSlot(type);
   }
 
   function renderMissions() {
@@ -269,7 +273,7 @@
 
   function loadLeaderboard() {
     try {
-      const raw = localStorage.getItem(LEADERBOARD_KEY);
+      const raw = localStorage.getItem(Account.key(LEADERBOARD_KEY));
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch (_) {
@@ -279,7 +283,7 @@
 
   function saveLeaderboard(entries) {
     try {
-      localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(entries));
+      localStorage.setItem(Account.key(LEADERBOARD_KEY), JSON.stringify(entries));
     } catch (_) {}
   }
 
@@ -344,7 +348,7 @@
 
   function canOpenMenu(allowWelcome = false) {
     return (state===STATE.READY || state===STATE.GAME_OVER || (allowWelcome && state===STATE.WELCOME)) &&
-      !missionsDialog.open && !Foundation.isOpen() && !isLeaderboardOpen();
+      !missionsDialog.open && !Foundation.isOpen() && !Account.isOpen() && !isLeaderboardOpen();
   }
 
   function openLeaderboard(opener) {
@@ -397,6 +401,8 @@
     skinCategory=shop?"bird":"pipe";
     document.getElementById("missionsTitle").textContent=shop?"Kho Skin":"Nhiệm vụ";
     document.getElementById("missionsDescription").textContent=shop?"Xem trước và trang bị skin đã mở khóa.":"Vượt các mốc trong một lượt chơi để mở khóa skin.";
+    document.getElementById("shopMode").hidden=!shop;
+    Shop.setOpen(false);
     renderMissions();
     missionsDialog.showModal();
   }
@@ -476,13 +482,14 @@
   }
 
   function flap(forceOffline = false) {
-    if (missionsDialog.open || Foundation.isOpen() || isLeaderboardOpen()) return;
+    if (missionsDialog.open || Foundation.isOpen() || Account.isOpen() || isLeaderboardOpen()) return;
 
     if (state === STATE.READY) {
       sound.unlock();
       onlineTicket = Online.take(forceOffline);
       if (onlineTicket===undefined) return;
       state = STATE.PLAYING;
+      roundCosmetics = Shop.active();
       bird.vy = FLAP_VELOCITY;
       sound.play("wing", true);
       flight = onlineTicket ? Flight.create(onlineTicket.seed) : null;
@@ -538,7 +545,7 @@
 
   // Input handlers
   window.addEventListener("keydown", (e) => {
-    if (missionsDialog.open || Foundation.isOpen() || isLeaderboardOpen() ||
+    if (missionsDialog.open || Foundation.isOpen() || Account.isOpen() || isLeaderboardOpen() ||
       e.target.closest?.("button, input, select, textarea, summary")) return;
 
     if (e.code === "KeyL") {
@@ -692,6 +699,10 @@
 
   // Drawing helpers
   function drawSkyAndScenery() {
+    if (visuals.background) {
+      CosmeticArt.sky(ctx,visuals.background,WIDTH,PLAYABLE_HEIGHT,reducedMotion.matches?0:lastTime);
+      return;
+    }
     const theme = selections.background === "auto"
       ? CLASSIC_SCENERY[isNight ? "night" : "day"]
       : BACKGROUND_THEMES[selections.background];
@@ -906,11 +917,14 @@
 
   function drawPipes() {
     const theme = PIPE_THEMES[selections.pipe];
+    const draw = visuals.pipe
+      ? (x,y,w,h,bottom)=>CosmeticArt.pipe(ctx,visuals.pipe,x,y,w,h,bottom)
+      : (x,y,w,h,bottom)=>drawPipeSegment(ctx,theme,x,y,w,h,bottom);
     for (const p of pipes) {
-      drawPipeSegment(ctx, theme, p.x, -2, PIPE_WIDTH, p.topHeight + 2, true);
+      draw(p.x, -2, PIPE_WIDTH, p.topHeight + 2, true);
       const bottomY = p.topHeight + PIPE_GAP;
       const bottomH = PLAYABLE_HEIGHT - bottomY;
-      drawPipeSegment(ctx, theme, p.x, bottomY, PIPE_WIDTH, bottomH + 2, false);
+      draw(p.x, bottomY, PIPE_WIDTH, bottomH + 2, false);
     }
   }
 
@@ -947,7 +961,8 @@
     ctx.save();
     ctx.translate(bird.x, bird.y);
     ctx.rotate(bird.rotation);
-    drawBirdSprite(ctx, theme, bird.wingPhase);
+    if (visuals.bird) CosmeticArt.bird(ctx,visuals.bird,0,0,reducedMotion.matches?0:lastTime);
+    else drawBirdSprite(ctx, theme, bird.wingPhase);
     ctx.restore();
   }
 
@@ -1258,6 +1273,7 @@
   }
 
   function render() {
+    visuals = (state === STATE.READY || state === STATE.GAME_OVER) ? Shop.active() : roundCosmetics;
     ctx.save();
 
     if (shakeFrames > 0) {
@@ -1269,6 +1285,7 @@
     drawSkyAndScenery();
     drawPipes();
     drawGround();
+    if (visuals.trail && state === STATE.PLAYING) CosmeticArt.trail(ctx,visuals.trail,bird.x,bird.y,lastTime);
     drawBird();
     drawScoreHUD();
 

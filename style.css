@@ -220,6 +220,13 @@ button, input, select, dialog {
 .welcome-actions .welcome-primary:hover { background: #ffa748; }
 .welcome-shortcuts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: clamp(4px, 2.4cqw, 10px); }
 .welcome-version { color: #dfcfdf; font: 700 clamp(9px, 3cqw, 12px)/1 ui-monospace, monospace; }
+#welcomeAccounts[hidden], #welcomeIdentity[hidden] { display: none; }
+#welcomeIdentity { display: flex; min-width: 0; align-items: center; justify-content: center; gap: 6px;
+  color: #ffefbb; font: 700 clamp(9px, 3.7cqw, 13px)/1.25 ui-monospace, monospace; text-shadow: 1px 2px #261a36; }
+#welcomeIdentity canvas { width: 32px; height: auto; image-rendering: pixelated; }
+#welcomeAccountText { min-width: 0; overflow-wrap: anywhere; }
+.account-dialog .profile-form { padding-block-end: 8px; }
+.account-dialog input:not([type=checkbox]) { width: 100%; }
 @media (max-height: 470px) and (orientation: landscape) {
   .welcome-heading { inset: 8% 15% auto; }
   .welcome-actions { inset-inline: 7%; }

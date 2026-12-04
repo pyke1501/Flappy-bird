@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Flappy Bird</title>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="shop.css" />
 </head>
 <body>
   <main class="game-shell">
@@ -19,7 +20,7 @@
           <div class="welcome-actions">
             <button id="welcomePlay" class="welcome-primary" type="button">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h2v2h3v2h3v2h3v2h-3v2H8v2H5v2H3z"/></svg>
-              Chơi ngay
+              <span>Chơi ngay</span>
             </button>
             <div class="welcome-shortcuts">
               <button id="welcomeProfile" type="button" aria-haspopup="dialog" aria-controls="profileDialog">
@@ -31,7 +32,12 @@
                 Xếp hạng
               </button>
             </div>
-            <p class="welcome-version">v1.2.4</p>
+            <div id="welcomeAccounts" class="welcome-shortcuts" hidden>
+              <button id="welcomeLogin" type="button">Đăng nhập</button>
+              <button id="welcomeRegister" type="button">Đăng ký</button>
+            </div>
+            <p id="welcomeIdentity" hidden><span id="welcomeAvatar"></span><span id="welcomeAccountText"></span></p>
+            <p class="welcome-version">v1.3.2</p>
           </div>
         </section>
         <nav id="gameMenu" aria-label="Menu game">
@@ -79,6 +85,46 @@
       <h2 id="missionsTitle">Nhiệm vụ</h2>
       <button id="closeMissionsBtn" class="close-btn" type="button" aria-label="Đóng nhiệm vụ" autofocus>✕</button>
     </div>
+    <nav id="shopMode" class="shop-modes" aria-label="Kho Skin" hidden>
+      <button id="showLegacySkins" type="button" aria-pressed="true">Skin thành tích</button>
+      <button id="showWorldShop" type="button" aria-pressed="false">Cửa hàng</button>
+    </nav>
+    <section id="worldShop" hidden aria-label="Cửa hàng vật phẩm">
+      <header class="shop-banner">
+        <div><strong>World of Cosmetics</strong><p id="shopStatus" role="status"></p></div>
+        <output id="shopBalance" aria-label="Số dư cửa hàng"></output>
+      </header>
+      <nav id="shopTabs" class="shop-tabs" aria-label="Danh mục">
+        <button type="button" data-view="featured" aria-pressed="true">Nổi bật</button>
+        <button type="button" data-view="bird" aria-pressed="false">Chim</button>
+        <button type="button" data-view="pipe" aria-pressed="false">Cột</button>
+        <button type="button" data-view="background" aria-pressed="false">Bầu trời</button>
+        <button type="button" data-view="trail" aria-pressed="false">Hiệu ứng</button>
+        <button type="button" data-view="collections" aria-pressed="false">Bộ sưu tập</button>
+        <button type="button" data-view="owned" aria-pressed="false">Kho của tôi</button>
+      </nav>
+      <div id="shopFilters" class="shop-filters">
+        <label>Độ hiếm <select id="shopRarity"><option value="">Tất cả</option></select></label>
+        <label>Sở hữu <select id="shopOwned"><option value="">Tất cả</option><option value="yes">Đã có</option><option value="no">Chưa có</option></select></label>
+        <label>Ngân sách <select id="shopBudget"><option value="">Bất kỳ</option><option value="wallet">Trong số dư</option><option value="500">Tối đa 500 xu</option><option value="1500">Tối đa 1.500 xu</option></select></label>
+        <label>Sắp xếp <select id="shopSort"><option value="new">Mới nhất</option><option value="low">Giá tăng</option><option value="high">Giá giảm</option></select></label>
+      </div>
+      <div id="shopDetail" class="shop-detail" tabindex="-1" hidden>
+        <canvas id="shopPreview" width="288" height="200" aria-label="Cảnh xem trước vật phẩm"></canvas>
+        <h3 id="shopDetailTitle"></h3><p id="shopDetailText"></p>
+        <button id="shopBuy" type="button" hidden></button>
+        <button id="shopEquip" type="button" hidden></button>
+        <button id="shopCloseDetail" type="button">Đóng xem trước</button>
+      </div>
+      <div id="shopInventoryTools" class="shop-inventory" hidden>
+        <button id="shopReset" type="button">Dùng lại skin thành tích</button>
+        <button id="shopHistoryButton" type="button" aria-expanded="false">Lịch sử mua</button>
+        <ol id="shopHistory" hidden></ol>
+        <button id="shopHistoryNext" type="button" hidden>Trang tiếp</button>
+      </div>
+      <div id="shopGrid" class="shop-grid"></div>
+    </section>
+    <div id="legacySkins">
     <p id="missionsDescription" class="missions-description">Vượt các mốc trong một lượt chơi để mở khóa skin.</p>
     <p id="missionsBest" class="missions-best"></p>
     <div id="classicColors" class="color-picker" role="group" aria-label="Chọn màu chim" hidden>
@@ -93,8 +139,26 @@
       <button type="button" data-category="background" aria-pressed="false">Bầu trời</button>
     </div>
     <ul id="missionsList" class="missions-list"></ul>
+    </div>
   </dialog>
 
+  <dialog id="accountDialog" class="missions-dialog profile-dialog account-dialog" aria-labelledby="accountTitle">
+    <div class="modal-header">
+      <h2 id="accountTitle">Tài khoản</h2>
+      <button id="accountClose" class="close-btn" type="button" aria-label="Đóng tài khoản">✕</button>
+    </div>
+    <form id="accountForm" class="profile-form">
+      <label id="accountUsernameField">Tên đăng nhập <input id="accountUsername" autocomplete="username" spellcheck="false" autocapitalize="none"></label>
+      <label id="accountCodeField" hidden>Mã khôi phục <input id="accountCode" type="password" autocomplete="off" spellcheck="false"></label>
+      <label id="accountCurrentField" hidden>Mật khẩu hiện tại <input id="accountCurrent" type="password" autocomplete="current-password"></label>
+      <label><span id="accountPasswordLabel">Mật khẩu</span> <input id="accountPassword" type="password" autocomplete="current-password" required></label>
+      <label class="profile-checkbox"><input id="accountShowPassword" type="checkbox"> Hiện mật khẩu</label>
+      <p id="accountSwitchNote" hidden>Hai hồ sơ có dữ liệu riêng. Nếu cần dùng lại hồ sơ khách, hãy lưu mã khôi phục trong Hồ sơ trước khi chuyển.</p>
+      <p id="accountStatus" role="status" class="profile-feedback"></p>
+      <button id="accountSubmit" type="submit">Đăng nhập</button>
+      <button id="accountForgot" type="button">Quên mật khẩu</button>
+    </form>
+  </dialog>
   <dialog id="profileDialog" class="missions-dialog profile-dialog" aria-labelledby="profileTitle">
     <div class="modal-header">
       <h2 id="profileTitle">Hồ sơ</h2>
@@ -110,7 +174,7 @@
     </nav>
     <p id="profileStatus" class="profile-feedback" role="status"></p>
     <section data-panel="wallet" hidden><h3>Ví người chơi</h3><p id="walletSummary"></p>
-      <label>Lịch sử giao dịch <select id="ledgerFilter"><option value="">Tất cả</option><option value="coins">Xu</option><option value="xp">XP</option><option value="rewards">Phần thưởng</option><option value="adjustments">Điều chỉnh</option></select></label>
+      <label>Lịch sử giao dịch <select id="ledgerFilter"><option value="">Tất cả</option><option value="coins">Xu</option><option value="xp">XP</option><option value="rewards">Phần thưởng</option><option value="purchases">Mua vật phẩm</option><option value="adjustments">Điều chỉnh</option></select></label>
       <ul id="walletHistory" class="profile-list"></ul><button id="walletPrev">Trang trước</button> <button id="walletNext">Trang sau</button></section>
     <section data-panel="level" hidden><h3 id="levelHeading">Cấp độ</h3><progress id="levelProgress" aria-label="Tiến trình cấp độ"></progress><p id="levelSummary"></p><p id="levelRules"></p></section>
     <section data-panel="overview">
@@ -149,6 +213,14 @@
       </div>
     </section>
     <section data-panel="security" hidden>
+      <h3>Tài khoản</h3>
+      <p id="profileAccountStatus">Đang tải…</p>
+      <div class="profile-row">
+        <button id="profileAccountRegister" type="button" hidden>Đăng ký và giữ tiến trình</button>
+        <button id="profileAccountLogin" type="button" hidden>Đăng nhập</button>
+        <button id="profilePassword" type="button" hidden>Đổi mật khẩu</button>
+        <button id="profileLogoutAll" type="button" hidden>Đăng xuất tất cả</button>
+      </div>
       <h3>Mã khôi phục</h3>
       <p id="recoveryState"></p>
       <div class="profile-row"><button id="recoveryCreate" disabled>Tạo mã khôi phục</button><button id="recoveryRevoke" disabled>Thu hồi mã</button></div>
@@ -187,6 +259,9 @@
   <script src="online.js"></script>
   <script src="profile.js"></script>
   <script src="economy.js"></script>
+  <script src="cosmetic-art.js"></script>
+  <script src="shop.js"></script>
+  <script src="account.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

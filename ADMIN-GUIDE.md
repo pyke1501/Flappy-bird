@@ -1,5 +1,15 @@
 # Quản trị Flappy Bird
 
+## Tài khoản v1.3.2
+
+Tab **Tài khoản** liệt kê hồ sơ khách và đã đăng ký, phiên hoạt động và số lần xác thực sai. Nhập lý do để thu hồi phiên hoặc khóa/mở khóa. Xác minh quyền sở hữu qua quy trình nội bộ trước khi cấp mã đặt lại. Mã hiện một lần, hết hạn sau 15 phút và dùng trong luồng **Quên mật khẩu**. [Kiến trúc tài khoản](AUTH-ARCHITECTURE.md)
+
+## Cửa hàng v1.3.0
+
+Mở **Cửa hàng** để xem catalog, giá, trạng thái bán, số lượt mua, xu đã tiêu, vật phẩm phổ biến và sai lệch đối soát. **Giao dịch mua** và **Kho đồ** tra theo mã hồ sơ, có phân trang. Mỗi giao dịch có mã mua, phiên bản catalog và delta ledger tương ứng.
+
+Chỉnh giá hoặc ngừng bán phát hành theo catalog version qua migration bổ sung đã duyệt. Khi thu hồi thưởng mà ví thiếu xu do đã mua vật phẩm, đối chiếu nguồn và lịch sử rồi xử lý theo phê duyệt. Cửa hàng Admin là màn hình chỉ đọc.
+
 ## Kinh tế v1.2
 
 Sau khi đăng nhập, mở **Kinh tế**. Tổng quan cho biết xu lưu hành (tổng ví), xu phát hành ban đầu, thu hồi ròng, tổng XP, số chủ ví có tài sản và phân bố cấp. Biểu đồ 7/30 ngày tính theo ngày Việt Nam. Khôi phục là đối ứng của thu hồi. Chỉ số số thao tác đếm operation; số giao dịch đếm từng dòng ledger, nên một lần thu hồi có thể tạo nhiều dòng.
@@ -56,7 +66,7 @@ npx.cmd wrangler@4 pages deploy web-build --project-name flappy-bird --branch le
 
 Migration 0004 chỉ tạo bảng và index cho phiên Admin và giới hạn đăng nhập. Kiểm tra alias trong cửa sổ riêng tư, xác nhận API dữ liệu trả 401 khi chưa đăng nhập (403 nếu thiếu cấu hình), rồi thử đăng nhập, tải tổng quan và đăng xuất sau khi đặt Secret.
 
-**Production chỉ sau khi chủ dự án phê duyệt.** Chọn **Production** trong Variables and Secrets, tạo tên và mật khẩu riêng, tạo verifier mới, dùng hostname Production chính xác. Kiểm tra binding `flappy-bird-production` ID `d5bfab2e-894b-47c2-924b-ef8097da14c4`, ghi mốc D1 Time Travel hoặc sao lưu. Áp dụng `npx.cmd wrangler@4 d1 migrations apply flappy-bird-production --remote`, build rồi chạy `npx.cmd wrangler@4 pages deploy web-build --project-name flappy-bird --branch main`. Kiểm tra đăng nhập và đăng xuất tại hostname Production.
+**Production chỉ sau khi chủ dự án phê duyệt.** D1 `flappy-bird-production` ID `d5bfab2e-894b-47c2-924b-ef8097da14c4` đã áp dụng đến 0006. Nếu thay cấu hình được duyệt, dùng môi trường **Production**, hostname chính xác và verifier riêng. Tên miền công khai trả HTTP 403 cho tài nguyên Admin trong hậu kiểm v1.3.1. Phiên đăng nhập thực tế cần được kiểm tra tại hostname đã cấu hình. [Trạng thái phát hành](PROJECT-STATUS.md)
 
 Để rollback Preview, deploy lại mã của bản đã kiểm chứng lên `leaderboard-preview`. Với Production đã được duyệt, dùng Rollback ở Pages Deployments hoặc deploy lại bản đã kiểm chứng lên `main`. Giữ migration 0004 và dữ liệu người chơi. Thu hồi phiên trước khi chuyển, kiểm tra 403 hoặc yêu cầu Access của phiên bản cũ rồi kiểm tra lại API quản trị bằng cửa sổ riêng tư.
 

@@ -1,6 +1,8 @@
 -- Read-only. Empty result means that all checks below reconciled.
 WITH totals AS (
- SELECT player_id,SUM(coins) AS coins,SUM(xp) AS xp FROM economy_transactions GROUP BY player_id
+ SELECT player_id,SUM(coins) AS coins,SUM(xp) AS xp,
+  -SUM(CASE WHEN kind IN ('SHOP_PURCHASE','COLLECTION_PURCHASE') THEN coins ELSE 0 END) AS spent
+  FROM economy_transactions GROUP BY player_id
 ), adjustments AS (
  SELECT t.id AS id,t.coins+COALESCE(SUM(a.coins),0) AS net_coins,t.xp+COALESCE(SUM(a.xp),0) AS net_xp,
   CASE WHEN s.reversed=1 THEN 0 ELSE t.coins END AS expected_coins,
@@ -9,7 +11,8 @@ WITH totals AS (
  LEFT JOIN economy_transactions a ON a.source_id=t.id WHERE t.operation_id IS NULL GROUP BY t.id
 ), wallet_checks AS MATERIALIZED (
 SELECT 'wallet_delta' AS issue,w.player_id AS reference FROM player_wallets w LEFT JOIN totals t USING(player_id)
- WHERE w.balance<>COALESCE(t.coins,0) OR w.total_xp<>COALESCE(t.xp,0) OR w.balance<>w.earned-w.revoked
+ WHERE w.balance<>COALESCE(t.coins,0) OR w.total_xp<>COALESCE(t.xp,0)
+ OR w.balance<>w.earned-w.revoked-COALESCE(t.spent,0)
 UNION ALL SELECT 'missing_wallet',p.id FROM players p LEFT JOIN player_wallets w ON w.player_id=p.id WHERE w.player_id IS NULL
 UNION ALL SELECT 'missing_settlement',s.session_id FROM scores s LEFT JOIN economy_legacy_scores old USING(session_id)
  LEFT JOIN economy_settlements e USING(session_id) WHERE old.session_id IS NULL AND e.session_id IS NULL

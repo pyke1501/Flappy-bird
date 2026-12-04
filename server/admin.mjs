@@ -157,6 +157,8 @@ async function adminApi(req, env, url, now) {
   const db = env.DB;
   await rate(db,"admin:"+await hash(actor),now,60);
   if(path.startsWith("/api/admin/economy/")) return adminEconomy(req,db,url,actor,now);
+  if(path.startsWith("/api/admin/shop/")) return adminShop(db,url,method);
+  if(path==="/api/admin/accounts") return adminAccounts(req,db,url,actor,now);
   const target = path.match(/^\/api\/admin\/(players|scores)\/([\w-]{1,64})(?:\/(ban|unban|rename|hide|restore))?$/);
   if (method==="GET") {
     if (path==="/api/admin/overview") return adminOverview(db,url,now);

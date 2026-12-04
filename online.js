@@ -12,7 +12,7 @@ const Online = (() => {
   async function api(path, method = "GET", data, owner) {
     if (!navigator.onLine || location.protocol === "file:") throw Error("Offline · Chỉ lưu điểm cá nhân");
     const response = await fetch("/api/"+path, {method, credentials:"same-origin", cache:"no-store",
-      signal:AbortSignal.timeout(5000), headers:{...(data ? {"Content-Type":"application/json"} : {}),...(owner ? {"X-Flappy-Profile":owner} : {})},
+      signal:AbortSignal.timeout(path.startsWith("auth/") ? 15000 : 5000), headers:{...(data ? {"Content-Type":"application/json"} : {}),...(owner ? {"X-Flappy-Profile":owner} : {})},
       body:data ? JSON.stringify(data) : undefined});
     if (!response.headers.get("content-type")?.includes("application/json")) throw Error("Bảng online chưa kết nối");
     const result = await response.json();
@@ -190,5 +190,6 @@ const Online = (() => {
       prepare();
     }
   }
-  return {enableGameplay,prepare,take,finish,show,api,connect,changeIdentity,notify};
+  return {enableGameplay,prepare,take,finish,show,api,connect,changeIdentity,notify,
+    waitForIdentity:()=>identity?.catch(()=>null)};
 })();

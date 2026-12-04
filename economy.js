@@ -2,7 +2,8 @@ const Economy = (() => {
   const el=id=>document.getElementById(id);
   const format=value=>Number(value).toLocaleString("vi-VN");
   const labels={GAME_REWARD:"Vượt cột",PERSONAL_BEST_REWARD:"Kỷ lục online",SCORE_MILESTONE:"Mốc điểm",
-    LEVEL_UP_REWARD:"Tăng cấp",LEVEL_MILESTONE:"Mốc cấp",LEGACY_GRANT:"Quà tri ân",REWARD_REVERSAL:"Thu hồi",REWARD_RESTORE:"Khôi phục"};
+    LEVEL_UP_REWARD:"Tăng cấp",LEVEL_MILESTONE:"Mốc cấp",LEGACY_GRANT:"Quà tri ân",REWARD_REVERSAL:"Thu hồi",REWARD_RESTORE:"Khôi phục",
+    SHOP_PURCHASE:"Mua vật phẩm",COLLECTION_PURCHASE:"Mua bộ sưu tập"};
   let owner=null,current=null,cached=true,generation=0,run=0,page=1;
   function paint() {
     el("economyHud").textContent=current ? "LV "+current.level+" · 🪙 "+format(current.balance)+" xu"+(cached?" · Đã lưu":"") : "Ví online · Chưa kết nối";
@@ -94,7 +95,7 @@ const Economy = (() => {
       }
       return;
     }
-    el("walletSummary").textContent=format(data.balance)+" xu · Đã nhận "+format(data.lifetimeEarned)+" · Đã thu hồi ròng "+format(data.lifetimeRevoked)+" · Đã tiêu 0";
+    el("walletSummary").textContent=format(data.balance)+" xu · Đã nhận "+format(data.lifetimeEarned)+" · Đã thu hồi ròng "+format(data.lifetimeRevoked)+" · Đã tiêu "+format(data.lifetimeSpent ?? 0);
     if(offline){
       el("walletHistory").textContent="Bản lưu trên thiết bị · Lịch sử giao dịch cần kết nối.";
       el("walletPrev").disabled=el("walletNext").disabled=true;return;
