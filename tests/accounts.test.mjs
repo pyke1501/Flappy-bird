@@ -82,7 +82,7 @@ test("one guest upgrade preserves all data, revokes its other sessions and reloa
   assert.equal(db.sql.prepare(readFileSync("scripts/economy-audit.sql","utf8")).all().length,0);
 });
 
-test("password change and one-time recovery rotate every session; logout-all invalidates both devices", async()=>{
+test("password change and one-time recovery rotate every session; logout-all invalidates both devices", async(t)=>{
   const {db,call,post}=fixture();
   const username="reset_user";
   const original=await post("auth/register",{username,password},null,201);
@@ -90,6 +90,16 @@ test("password change and one-time recovery rotate every session; logout-all inv
   const changed=await post("auth/change-password",{currentPassword:password,password:replacement},original.cookie,200);
   await call("profile/me",{cookie:second.cookie,status:401});
   const {data:{code}}=await post("auth/recovery/create",{},changed.cookie,201);
+  const requestTime=Date.now();
+  t.mock.method(Date,"now",()=>requestTime);
+  const {ownerCode}=original.data;
+  const ban=db.sql.prepare("UPDATE players SET is_banned=? WHERE id=(SELECT player_id FROM player_profiles WHERE public_code=?)");
+  ban.run(1,ownerCode);
+  await post("auth/recover",{code,password},null,401);
+  ban.run(0,ownerCode);
+  await post("auth/recover",{code,password},null,403,{site:"https://other.test"});
+  for(let i=0;i<6;i++) await post("auth/recover",{code:"bad",password},null,400,{ip:"recovery-limit"});
+  await post("auth/recover",{code,password},null,429,{ip:"recovery-limit"});
   const restored=await post("auth/recover",{code,password},null,200);
   await post("auth/recover",{code,password:replacement},null,401);
   await post("auth/login",{username,password:replacement},null,401);
@@ -104,7 +114,9 @@ test("password change and one-time recovery rotate every session; logout-all inv
     ["register","change_password","recover"]);
 });
 
-test("authentication enforces rate limits, Origin, owner and guest-switch confirmation",async()=>{
+test("authentication enforces rate limits, Origin, owner and guest-switch confirmation",async(t)=>{
+  const requestTime=Date.now();
+  t.mock.method(Date,"now",()=>requestTime);
   const {db,call,post}=fixture();
   const username="cloud_bound";
   const {cookie:account,data}=await post("auth/register",{username,password},null,201);

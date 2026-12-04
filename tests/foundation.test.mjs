@@ -118,7 +118,7 @@ test("replay zero duration and duplicates keep statistics consistent",async()=>{
   assert.equal((await profile(db,auth)).stats.runs,1);
 });
 
-test("recovery rotation, revoked devices, confirmation, bans, rate and origin",async()=>{
+test("recovery rotation, revoked devices, confirmation, bans, rate and origin",async(t)=>{
   const db = database();
   const a = await create(db);
   const b = await create(db,"Chim Xanh");
@@ -157,8 +157,18 @@ test("recovery rotation, revoked devices, confirmation, bans, rate and origin",a
   db.sql.prepare("UPDATE players SET is_banned=0 WHERE id=?").run(owner.id);
   assert.equal((await post(db,"auth/recovery/revoke",second)).status,200);
   assert.equal((await post(db,"auth/recovery/restore",null,{code:rotated.code})).status,400);
+  // Hold requests in the same fixed-minute window, then exercise the rollover separately.
+  const minuteMs = 60_000;
+  let requestTime = Math.floor(Date.now()/minuteMs)*minuteMs+minuteMs-1;
+  t.mock.method(Date,"now",()=>requestTime);
   for (let i=0;i<8;i++) assert.equal((await post(db,"auth/recovery/restore",null,{code:"bad"},{ip:"limited"})).status,400);
   assert.equal((await post(db,"auth/recovery/restore",null,{code:"bad"},{ip:"limited"})).status,429);
+  requestTime++;
+  assert.equal((await post(db,"auth/recovery/restore",null,{code:"bad"},{ip:"limited"})).status,400);
+  for (let i=0;i<8;i++) {
+    assert.equal((await post(db,"auth/recovery/restore",second,{code:"bad"},{ip:"device-"+i})).status,400);
+  }
+  assert.equal((await post(db,"auth/recovery/restore",second,{code:"bad"},{ip:"device-9"})).status,429);
   assert.equal((await post(db,"auth/logout",second)).status,200);
   assert.equal((await get(db,"players/me",second)).status,401);
 });
