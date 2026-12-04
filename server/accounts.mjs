@@ -45,12 +45,14 @@ const accountSessionInsert = `INSERT INTO player_auth_sessions
  SELECT a.player_id,?,?,?,? FROM player_accounts a JOIN players p ON p.id=a.player_id
  WHERE a.player_id=? AND a.password_salt=? AND a.password_hash=? AND p.is_banned=0
  AND (SELECT COUNT(*) FROM player_auth_sessions s WHERE s.player_id=a.player_id
- AND s.revoked_at IS NULL AND s.expires_at>?)<100`;
+ AND s.revoked_at IS NULL AND s.expires_at>?)<100
+ RETURNING player_id`;
 
 async function accountSession(db,id,salt,digest,now) {
   const token=randomHex(32);
-  return {cookie:sessionCookie(token,accountDays*86400), insert:db.prepare(accountSessionInsert)
-    .bind(await hash(token),now,now,now+accountDays*dayMs,id,salt,digest,now)};
+  const credentialHash=await hash(token);
+  return {credentialHash,cookie:sessionCookie(token,accountDays*86400),insert:db.prepare(accountSessionInsert)
+    .bind(credentialHash,now,now,now+accountDays*dayMs,id,salt,digest,now)};
 }
 
 async function accountSummary(db,id) {
@@ -90,7 +92,7 @@ async function registerAccount(db,player,now,ip,body) {
     }
     throw error;
   }
-  check(results.at(-1).meta.changes===1,409,"Không thể đăng ký. Tên hoặc hồ sơ đã được sử dụng.");
+  check(results.at(-1).results[0]?.player_id===id,409,"Không thể đăng ký. Tên hoặc hồ sơ đã được sử dụng.");
   return json(await accountSummary(db,id),201,{"Set-Cookie":session.cookie});
 }
 
@@ -111,11 +113,12 @@ async function loginAccount(db,player,now,ip,body) {
   check(!player || player.id===account.player_id || body.confirm===true,409,
     "Tài khoản đăng nhập sẽ thay hồ sơ đang dùng trên thiết bị này. Hai hồ sơ vẫn tách biệt.");
   const session=await accountSession(db,account.player_id,account.password_salt,account.password_hash,now);
+  const createdSession="EXISTS(SELECT 1 FROM player_auth_sessions WHERE credential_hash=?)";
   const [created]=await db.batch([session.insert,db.prepare(`UPDATE player_accounts SET last_login_at=?
-    WHERE player_id=? AND password_salt=? AND changes()=1`).bind(now,account.player_id,account.password_salt),
-    db.prepare(`UPDATE player_auth_sessions SET revoked_at=? WHERE id=? AND player_id=? AND changes()=1`)
-      .bind(now,player?.device_id ?? null,account.player_id)]);
-  check(created.meta.changes===1,409,"Không thể tạo phiên. Hãy thử lại hoặc thu hồi phiên trên thiết bị khác.");
+    WHERE player_id=? AND ${createdSession}`).bind(now,account.player_id,session.credentialHash),
+    db.prepare(`UPDATE player_auth_sessions SET revoked_at=? WHERE id=? AND player_id=? AND ${createdSession}`)
+      .bind(now,player?.device_id ?? null,account.player_id,session.credentialHash)]);
+  check(created.results[0]?.player_id===account.player_id,409,"Không thể tạo phiên. Hãy thử lại hoặc thu hồi phiên trên thiết bị khác.");
   return json(await accountSummary(db,account.player_id),200,{"Set-Cookie":session.cookie});
 }
 
@@ -146,15 +149,17 @@ async function rotateAccountPassword(db,player,now,ip,body,recover) {
         OR EXISTS(SELECT 1 FROM account_reset_tickets WHERE player_id=? AND token_hash=? AND expires_at>?))`
     : "EXISTS(SELECT 1 FROM player_auth_sessions WHERE id=? AND player_id=? AND revoked_at IS NULL AND expires_at>?)";
   const params=recover ? [id,recoveryHash,id,recoveryHash,now] : [player.device_id,id,now];
-  const [updated]=await db.batch([
+  const [updated,created]=await db.batch([
     db.prepare(`UPDATE player_accounts SET password_salt=?,password_hash=?,password_changed_at=?,last_login_at=?
-      WHERE player_id=? AND password_salt=? AND EXISTS(SELECT 1 FROM players WHERE id=? AND is_banned=0) AND ${guard}`)
+      WHERE player_id=? AND password_salt=? AND EXISTS(SELECT 1 FROM players WHERE id=? AND is_banned=0) AND ${guard}
+      RETURNING player_id`)
       .bind(salt,digest,now,now,id,account.password_salt,id,...params),
+    session.insert,
     db.prepare(`INSERT INTO account_audit_logs(player_id,actor,action,created_at)
-      SELECT ?,'player',?,? WHERE changes()=1`).bind(id,recover?"recover":"change_password",now),
-    session.insert
+      SELECT ?,'player',?,? WHERE EXISTS(SELECT 1 FROM player_auth_sessions WHERE credential_hash=?)`)
+      .bind(id,recover?"recover":"change_password",now,session.credentialHash),
   ]);
-  check(updated.meta.changes===1,401,accountFailure);
+  check(updated.results[0]?.player_id===id && created.results[0]?.player_id===id,401,accountFailure);
   return json(await accountSummary(db,id),200,{"Set-Cookie":session.cookie});
 }
 

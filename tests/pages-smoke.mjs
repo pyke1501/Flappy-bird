@@ -46,5 +46,16 @@ const loggedIn=await fetch(base+"/api/auth/login",{method:"POST",headers:{"Conte
 assert.equal(loggedIn.status,200);
 assert.equal((await loggedIn.json()).ownerCode,profile.publicCode);
 assert.equal((await fetch(base+"/api/profile/me",{headers})).status,401);
+const loginCookie=loggedIn.headers.get("set-cookie").split(";")[0];
+const recovery=await fetch(base+"/api/auth/recovery/create",{method:"POST",headers:{...accountHeaders,Cookie:loginCookie},body:"{}"});
+assert.equal(recovery.status,201);
+const {code}=await recovery.json();
+const resetBody=JSON.stringify({code,password:crypto.randomUUID()});
+const resetHeaders={"Content-Type":"application/json",Origin:base};
+const reset=await fetch(base+"/api/auth/recover",{method:"POST",headers:resetHeaders,body:resetBody});
+assert.equal(reset.status,200);
+assert.equal((await reset.json()).ownerCode,profile.publicCode);
+assert.equal((await fetch(base+"/api/auth/recover",{method:"POST",headers:resetHeaders,body:resetBody})).status,401);
+assert.equal((await fetch(base+"/api/profile/me",{headers:{Cookie:loginCookie}})).status,401);
 console.log("Pages/Miniflare served frontend, verified finish, three D1 boards, profile, sync and fail-closed Admin.");
-console.log("Pages/Miniflare guest-to-account upgrade, session rotation and password login passed.");
+console.log("Pages/Miniflare guest-to-account upgrade, session rotation, password login and one-time recovery passed.");
