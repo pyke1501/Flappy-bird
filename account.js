@@ -26,9 +26,6 @@ const Account = (() => {
   function paint(data=cached,wallet) {
     el("welcomeAccounts").hidden=localOnly || Boolean(data?.username);
     el("welcomeIdentity").hidden=!data?.username;
-    const guest=!data?.username && !localOnly;
-    el("welcomePlay").querySelector("span").textContent=guest ? "CHƠI KHÁCH" : "CHƠI NGAY";
-    el("welcomePlay").setAttribute("aria-label",guest ? "Chơi với tư cách khách" : "Chơi ngay");
     el("welcomeAccountText").textContent=data?.username
       ? data.name+(wallet ? " · LV "+wallet.level+" · "+wallet.balance.toLocaleString("vi-VN")+" xu" : " · Dữ liệu đã lưu") : "";
     if(data?.username) el("welcomeAvatar").replaceChildren(Foundation.avatar());
