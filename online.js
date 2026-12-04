@@ -3,6 +3,7 @@ const Online = (() => {
   const panel = el("onlinePanel"), rows = el("onlineRows"), status = el("onlineStatus");
   const popup = el("leaderboardModal");
   let identity, ticket, preparing, requestNumber = 0, onlineTab = true, generation = 0;
+  let gameplayEnabled = false;
   const pending = new Set();
   const startStatus = el("onlineStartStatus"), localStart = el("startOffline");
   const onlineAvailable = () => navigator.onLine && location.protocol!=="file:";
@@ -38,7 +39,7 @@ const Online = (() => {
     return identity;
   }
   function prepare() {
-    if (!onlineAvailable() || preparing || usable(ticket)) return preparing;
+    if (!gameplayEnabled || !onlineAvailable() || preparing || usable(ticket)) return preparing;
     const started = generation;
     const requestedAt = performance.now();
     preparing = connect().then(() => started===generation ? api("game/start","POST",{}) : null)
@@ -57,6 +58,10 @@ const Online = (() => {
       })
       .finally(() => {if (started===generation) preparing=null;});
     return preparing;
+  }
+  function enableGameplay() {
+    gameplayEnabled = true;
+    prepare();
   }
   function take(forceOffline) {
     if (!forceOffline && onlineAvailable() && !usable(ticket)) {
@@ -185,5 +190,5 @@ const Online = (() => {
       prepare();
     }
   }
-  return {prepare,take,finish,show,api,connect,changeIdentity,notify};
+  return {enableGameplay,prepare,take,finish,show,api,connect,changeIdentity,notify};
 })();

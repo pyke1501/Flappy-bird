@@ -1,5 +1,11 @@
 # Nhật ký thay đổi
 
+## v1.2.4 — Poster Welcome Screen Update
+
+- Thêm màn hình chào pixel arcade trong khung game với cảnh Canvas, chim vỗ cánh, mây trôi và tiêu đề pixel.
+- Mở Hồ sơ và Xếp hạng từ màn hình chào. Chơi ngay chuyển sang READY và mới chuẩn bị phiên online.
+- Giữ nút âm thanh dùng chung, hỗ trợ bàn phím, focus modal và tùy chọn giảm chuyển động.
+
 ## v1.2.3 — Classic Sound Effects Update
 
 - Thay năm hiệu ứng cũ bằng ba MP3 do chủ dự án cung cấp. Wing theo flap hợp lệ, point theo điểm mới và hit theo va chạm kết thúc lượt.

@@ -2,7 +2,8 @@ import { mkdir, copyFile, readFile, rm, writeFile } from "node:fs/promises";
 
 const dir = "web-build";
 const sounds = ["wing","point","hit"].map(name=>`assets/sounds/flappy_${name}.mp3`);
-const frontend = ["index.html","style.css","audio.js","skins.js","flight.js","online.js","profile.js","economy.js","game.js",...sounds];
+const frontend = ["index.html","style.css","audio.js","skins.js","flight.js","online.js","profile.js","economy.js","game.js",
+    "assets/images/welcome-title.svg",...sounds];
 const backend = ["flight.js","skins.js","server/foundation.mjs","server/economy.mjs","server/admin-password.mjs","server/admin.mjs","server/worker.mjs"];
 const adminFiles = {"index.html":"text/html","admin.css":"text/css","admin.js":"text/javascript"};
 const adminAssets = Object.fromEntries(await Promise.all(Object.entries(adminFiles).map(async ([file,type])=>
@@ -13,6 +14,7 @@ for (const [path,file,type] of [["login","login.html","text/html"],["login.js","
   adminAssets["/admin/"+path] = [type+"; charset=utf-8",await readFile("server/"+file,"utf8")];
 
 await mkdir(dir+"/assets/sounds",{recursive:true});
+await mkdir(dir+"/assets/images",{recursive:true});
 await rm(dir+"/sound-samples.js",{force:true});
 await Promise.all(frontend.map(file=>copyFile(file,dir+"/"+file)));
 await writeFile(dir+"/_worker.js","const ADMIN_ASSETS = "+JSON.stringify(adminAssets)+";\n"+source.join("\n"));

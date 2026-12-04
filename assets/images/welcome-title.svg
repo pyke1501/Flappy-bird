@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 111" role="img" aria-label="FLAPPY BIRD">
+  <defs>
+    <path id="flappy" d="M16.5 8h25v5h-25zM16.5 13h5v5h-5zM16.5 18h5v5h-5zM16.5 23h20v5h-20zM16.5 28h5v5h-5zM16.5 33h5v5h-5zM16.5 38h5v5h-5zM46.5 8h5v5h-5zM46.5 13h5v5h-5zM46.5 18h5v5h-5zM46.5 23h5v5h-5zM46.5 28h5v5h-5zM46.5 33h5v5h-5zM46.5 38h25v5h-25zM81.5 8h15v5h-15zM76.5 13h10v5h-10zM91.5 13h10v5h-10zM76.5 18h5v5h-5zM96.5 18h5v5h-5zM76.5 23h5v5h-5zM96.5 23h5v5h-5zM76.5 28h25v5h-25zM76.5 33h5v5h-5zM96.5 33h5v5h-5zM76.5 38h5v5h-5zM96.5 38h5v5h-5zM106.5 8h20v5h-20zM106.5 13h5v5h-5zM126.5 13h5v5h-5zM106.5 18h5v5h-5zM126.5 18h5v5h-5zM106.5 23h20v5h-20zM106.5 28h5v5h-5zM106.5 33h5v5h-5zM106.5 38h5v5h-5zM136.5 8h20v5h-20zM136.5 13h5v5h-5zM156.5 13h5v5h-5zM136.5 18h5v5h-5zM156.5 18h5v5h-5zM136.5 23h20v5h-20zM136.5 28h5v5h-5zM136.5 33h5v5h-5zM136.5 38h5v5h-5zM166.5 8h5v5h-5zM186.5 8h5v5h-5zM166.5 13h5v5h-5zM186.5 13h5v5h-5zM171.5 18h5v5h-5zM181.5 18h5v5h-5zM176.5 23h5v5h-5zM176.5 28h5v5h-5zM176.5 33h5v5h-5zM176.5 38h5v5h-5z"/>
+    <path id="bird" d="M35 55h24v6h-24zM35 61h6v6h-6zM59 61h6v6h-6zM35 67h6v6h-6zM59 67h6v6h-6zM35 73h24v6h-24zM35 79h6v6h-6zM59 79h6v6h-6zM35 85h6v6h-6zM59 85h6v6h-6zM35 91h24v6h-24zM71 55h30v6h-30zM83 61h6v6h-6zM83 67h6v6h-6zM83 73h6v6h-6zM83 79h6v6h-6zM83 85h6v6h-6zM71 91h30v6h-30zM107 55h24v6h-24zM107 61h6v6h-6zM131 61h6v6h-6zM107 67h6v6h-6zM131 67h6v6h-6zM107 73h24v6h-24zM107 79h6v6h-6zM119 79h6v6h-6zM107 85h6v6h-6zM125 85h6v6h-6zM107 91h6v6h-6zM131 91h6v6h-6zM143 55h24v6h-24zM143 61h6v6h-6zM167 61h6v6h-6zM143 67h6v6h-6zM167 67h6v6h-6zM143 73h6v6h-6zM167 73h6v6h-6zM143 79h6v6h-6zM167 79h6v6h-6zM143 85h6v6h-6zM167 85h6v6h-6zM143 91h24v6h-24z"/>
+    <linearGradient id="cream" x2="0" y2="1"><stop stop-color="#fff5ce"/><stop offset="1" stop-color="#ffde95"/></linearGradient>
+    <linearGradient id="gold" x2="0" y2="1"><stop stop-color="#ffe493"/><stop offset="1" stop-color="#ffa342"/></linearGradient>
+  </defs>
+  <g fill="#281e3c" stroke="#281e3c" stroke-width="6" stroke-linejoin="round" transform="translate(0 5)">
+    <use href="#flappy"/><use href="#bird"/>
+  </g>
+  <g stroke="#32213f" stroke-width="4" stroke-linejoin="round" paint-order="stroke">
+    <use href="#flappy" fill="url(#cream)"/>
+    <use href="#bird" fill="url(#gold)"/>
+  </g>
+</svg>

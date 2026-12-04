@@ -1,6 +1,6 @@
 {
   "name": "flappy-bird-desktop",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Classic Flappy Bird desktop & web game",
   "main": "main.js",
   "scripts": {
@@ -17,6 +17,7 @@
       "index.html",
       "style.css",
       "assets/sounds/*.mp3",
+      "assets/images/welcome-title.svg",
       "skins.js",
       "flight.js",
       "online.js",

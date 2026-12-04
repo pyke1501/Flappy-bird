@@ -8,8 +8,10 @@ import {setTimeout as delay} from "node:timers/promises";
 import {database,serve} from "./local-runtime.mjs";
 import {checkProfileText,profileContrast,profileScreenshots} from "./profile-contrast.mjs";
 import { audioBrowserFlow } from "./browser-audio.mjs";
+import { proceedToReady, welcomeAssetFailure, welcomeBrowserFlow, welcomeCapture, welcomeOffline } from "./browser-welcome.mjs";
 const audioPreview = process.env.TEST_AUDIO_PREVIEW === "1";
-const profilePreview = audioPreview || process.env.TEST_PROFILE_PREVIEW === "1";
+const welcomePreview = process.env.TEST_WELCOME_PREVIEW === "1";
+const profilePreview = welcomePreview || audioPreview || process.env.TEST_PROFILE_PREVIEW === "1";
 const economyPreview=process.env.TEST_ECONOMY_PREVIEW==="1";
 const uiBaseline=process.env.UI_BASELINE==="1";
 const reproduceHighscore=process.env.REPRODUCE_HIGHSCORE_V12==="1";
@@ -25,7 +27,7 @@ async function waitFor(fn) {
   for(let i=0;i<120;i++){const value=await fn(); if(value)return value; await delay(100);}
   throw Error("Timed out waiting for "+fn);
 }
-async function browser(mobile) {
+async function browser(mobile, titleMode) {
   const profile=await mkdtemp(path.join(tmpdir(),"flappy-online-test-"));
   const child=spawn(process.env.CHROME_BIN || "C:/Program Files/Google/Chrome/Application/chrome.exe",
     ["--headless","--disable-gpu","--disable-extensions","--no-first-run","--remote-debugging-port=0","--user-data-dir="+profile,"about:blank"],
@@ -41,8 +43,20 @@ async function browser(mobile) {
   socket.onmessage=({data})=>{
     const msg=JSON.parse(data);
     if(pending.has(msg.id)){pending.get(msg.id)(msg);pending.delete(msg.id);}
-    if (profilePreview && msg.method==="Fetch.requestPaused") void fixtureResponse(msg.params);
+    if (msg.method==="Fetch.requestPaused") {
+      if (msg.params.request.url.endsWith("/assets/images/welcome-title.svg")) void titleResponse(msg.params);
+      else if (profilePreview) void fixtureResponse(msg.params);
+    }
   };
+  async function titleResponse({requestId}) {
+    if (titleMode==="slow") {
+      await delay(1400);
+      return send("Fetch.continueRequest",{requestId});
+    }
+    return send("Fetch.fulfillRequest",{requestId,responseCode:titleMode==="404"?404:200,
+      responseHeaders:[{name:"Content-Type",value:"image/svg+xml"}],
+      body:Buffer.from("fixture without decodable artwork").toString("base64")});
+  }
   async function fixtureResponse({requestId,request}) {
     const url = new URL(request.url);
     const headers = {"Content-Type":"application/json","Origin":localOrigin};
@@ -73,7 +87,10 @@ async function browser(mobile) {
     if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description || expression);
     return r.result.value;
   }
-  if (profilePreview) await send("Fetch.enable",{patterns:[{urlPattern:origin+"/api/*"}]});
+  const patterns=[];
+  if (profilePreview) patterns.push({urlPattern:origin+"/api/*"});
+  if (titleMode) patterns.push({urlPattern:origin+"/assets/images/welcome-title.svg"});
+  if (patterns.length) await send("Fetch.enable",{patterns});
   if(mobile) await send("Emulation.setDeviceMetricsOverride",{width:390,height:844,deviceScaleFactor:2,mobile:true});
   if(!mobile) {
     await send("Page.navigate",{url:origin+"/style.css"});
@@ -81,7 +98,8 @@ async function browser(mobile) {
     if(!economyPreview)await evaluate(`localStorage.setItem("flappy_bird_best_score_v1","61");localStorage.setItem("flappy_bird_color_v1","eagle");localStorage.setItem("flappy_bird_player_name_v1","Chim Việt");localStorage.setItem("flappy_bird_leaderboard_v1",JSON.stringify([{name:"Cũ",score:61,color:"eagle",date:1}]));`);
   }
   await send("Page.navigate",{url:origin});
-  await waitFor(()=>evaluate("typeof Online !== 'undefined' && document.readyState==='complete'"));
+  await waitFor(()=>evaluate("typeof Online !== 'undefined' && document.readyState"+
+    (titleMode==="slow" ? "!=='loading'" : "==='complete'")));
   return {evaluate,send};
 }
 function seedExtraScore() {
@@ -153,6 +171,8 @@ async function legacyLevelFixture(client) {
   admin.DB=fixture;
   await client.send("Network.setCookie",{url:origin,name:"__Host-flappy",value:raw,path:"/",secure:true,httpOnly:true});
   await client.send("Page.navigate",{url:origin});
+  await waitFor(()=>client.evaluate("typeof Online!=='undefined'"));
+  await proceedToReady(client,waitFor);
   await waitFor(()=>client.evaluate("Boolean(document.querySelector('#economyGift')) && !economyGift.hidden"));
   assert.ok(await client.evaluate("legacyNotice.textContent.includes('49 xu') && legacyNotice.textContent.includes('98 XP')"));
   await capture(client,"local-legacy");await client.evaluate("dismissGift.click()");
@@ -186,6 +206,7 @@ async function legacyLevelFixture(client) {
   assert.ok(await client.evaluate(`(()=>{const old=Economy.finish({});Economy.start();old.confirmed({totalCoins:999,xp:999,entries:[]});return runReward.hidden})()`));
   await client.send("Page.navigate",{url:origin});
   await waitFor(()=>client.evaluate("economyHud.textContent.includes('LV 2') && !economyHud.textContent.includes('Đã lưu')"));
+  await proceedToReady(client,waitFor);
   assert.equal(await client.evaluate("economyGift.hidden"),true);
   console.log("Legacy snapshot, lost finish response after commit, settlement lookup, one level-up and stale run response checks passed.");
 }
@@ -237,6 +258,7 @@ async function previewEconomy(a,b) {
   await b.evaluate("Online.api('auth/recovery/restore','POST',{confirm:true,code:"+JSON.stringify(code)+"}).then(()=>true)");
   await b.send("Page.navigate",{url:origin});
   await waitFor(()=>b.evaluate("typeof Online!=='undefined' && economyHud.textContent.includes('60 xu')"));
+  await proceedToReady(b,waitFor);
   const shared=await run(b,25);
   const wallets=await Promise.all([a,b].map(c=>c.evaluate("Online.api('economy/me')")));
   assert.deepEqual(wallets[0],wallets[1]);
@@ -441,6 +463,12 @@ async function adminBrowserFlow(client) {
 try {
   const a=await browser(false), b=await browser(true);
   const screenshotPhase = process.env.PROFILE_SCREENSHOTS;
+  if (welcomePreview || (!external && !screenshotPhase)) {
+    await welcomeBrowserFlow(a,b,waitFor,()=>DB.sql.prepare("SELECT COUNT(*) n FROM game_sessions").get().n);
+  } else if (!uiBaseline && !reproduceHighscore && !audioPreview) {
+    await proceedToReady(a,waitFor);
+    await proceedToReady(b,waitFor);
+  }
   if (screenshotPhase) await profileScreenshots(a,b,waitFor,screenshotPhase);
   if(uiBaseline) {
     await a.send("Emulation.setDeviceMetricsOverride",{width:1366,height:768,deviceScaleFactor:1,mobile:false});
@@ -470,8 +498,9 @@ try {
     console.log("v1.2 reproduced with navigator online: "+JSON.stringify(result));
   } else if(economyPreview) {
     await previewEconomy(a,b);
-  } else if(audioPreview) {
+  } else if(audioPreview || welcomePreview) {
     await audioBrowserFlow(a,origin,waitFor);
+    await proceedToReady(a,waitFor);
     await a.evaluate("Online.prepare()");
     await a.evaluate("gameCanvas.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");
     await waitFor(()=>a.evaluate("rewardHeading.textContent.includes('Điểm online đã được lưu')"));
@@ -513,6 +542,7 @@ try {
   await waitFor(()=>a.evaluate("document.querySelector('.cabinet').dataset.phase==='PLAYING'"));
   assert.ok(await a.evaluate("getComputedStyle(gameMenu).display==='none' && muteBtn.getBoundingClientRect().width>0"));
   await capture(a,"playing");
+  await welcomeCapture(a,"playing");
   await waitFor(()=>DB.sql.prepare("SELECT COUNT(*) n FROM scores").get().n===1);
   await waitFor(()=>a.evaluate("onlineRecord.textContent.includes('New Online Record')"));
   await waitFor(()=>a.evaluate("document.querySelector('.cabinet').dataset.phase==='GAME_OVER'"));
@@ -521,6 +551,7 @@ try {
     rewardHeading.textContent.includes('XP') && playAgain.getBoundingClientRect().bottom < runReward.getBoundingClientRect().top`));
   await delay(450);
   await capture(a,"local-game-over");
+  await welcomeCapture(a,"game-over");
   for(const client of [a,b]) {
     await client.evaluate("leaderboardBtn.click()");
     await waitFor(()=>client.evaluate("onlineRows.innerText.includes('Chim Việt')"));
@@ -568,6 +599,9 @@ try {
   await delayedStartRegression(b);
   await offlineReplayButton(b);
   await audioBrowserFlow(await browser(false),origin,waitFor);
+  for (const mode of ["404","decode","slow"]) await welcomeAssetFailure(await browser(true,mode),mode,waitFor);
+  await welcomeOffline(await browser(true),waitFor);
+  console.log("Welcome: touch works with missing, undecodable or delayed artwork; play and retry work offline.");
   }
 } finally {
   for(const release of cleanup.reverse())release();

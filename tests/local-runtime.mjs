@@ -27,7 +27,7 @@ export function database(withFoundation = true) {
 }
 export function serve(admin = {}) {
   const DB=database();
-  const files = new Set(["index.html","style.css","audio.js","skins.js","flight.js","online.js","profile.js","economy.js","game.js",
+  const files = new Set(["index.html","style.css","audio.js","skins.js","flight.js","online.js","profile.js","economy.js","game.js","assets/images/welcome-title.svg",
     ...["wing","point","hit"].map(name=>`assets/sounds/flappy_${name}.mp3`)]);
   const server=createServer(async (req,res)=>{
     try {
@@ -36,7 +36,7 @@ export function serve(admin = {}) {
         const file=url.pathname.slice(1)||"index.html";
         if(!files.has(file)){res.writeHead(404).end();return;}
         const type=file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html";
-        const contentType=file.endsWith(".mp3")?"audio/mpeg":type+"; charset=utf-8";
+        const contentType=file.endsWith(".mp3")?"audio/mpeg":file.endsWith(".svg")?"image/svg+xml":type+"; charset=utf-8";
         res.writeHead(200,{"Content-Type":contentType}).end(readFileSync("web-build/"+file));return;
       }
       const chunks=[];

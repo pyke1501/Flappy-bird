@@ -11,6 +11,10 @@
   const clearLeaderboardBtn = document.getElementById("clearLeaderboardBtn");
   const leaderboardList = document.getElementById("leaderboardList");
   const cabinet = canvas.closest(".cabinet");
+  const welcomeScreen = document.getElementById("welcomeScreen");
+  const welcomePlay = document.getElementById("welcomePlay");
+  const welcomeTitle = document.querySelector("#welcomeTitle img");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const playAgain = document.getElementById("playAgain");
   const skinsBtn = document.getElementById("skinsBtn");
   const missionsBtn = document.getElementById("missionsBtn");
@@ -56,13 +60,14 @@
   );
 
   const STATE = {
+    WELCOME: "WELCOME",
     READY: "READY",
     PLAYING: "PLAYING",
     DYING: "DYING",
     GAME_OVER: "GAME_OVER",
   };
 
-  let state = STATE.READY;
+  let state = STATE.WELCOME;
   let score = 0;
   let bestScore = loadBestScore();
   let isNewBest = false;
@@ -119,7 +124,12 @@
       if (missionsDialog.open) renderMissions();
     }
   });
-  Online.prepare();
+  welcomeTitle.addEventListener("error", () => {
+    welcomeTitle.replaceWith(document.createTextNode(welcomeTitle.alt));
+  });
+  if (welcomeTitle.complete && !welcomeTitle.naturalWidth) {
+    welcomeTitle.replaceWith(document.createTextNode(welcomeTitle.alt));
+  }
 
   function loadBestScore() {
     try {
@@ -332,13 +342,14 @@
     return leaderboardModal.open;
   }
 
-  function canOpenMenu() {
-    return (state===STATE.READY || state===STATE.GAME_OVER) &&
+  function canOpenMenu(allowWelcome = false) {
+    return (state===STATE.READY || state===STATE.GAME_OVER || (allowWelcome && state===STATE.WELCOME)) &&
       !missionsDialog.open && !Foundation.isOpen() && !isLeaderboardOpen();
   }
 
-  function openLeaderboard() {
-    if (!canOpenMenu()) return;
+  function openLeaderboard(opener) {
+    if (!canOpenMenu(true)) return;
+    opener?.focus({preventScroll:true});
     renderLeaderboard();
     leaderboardModal.showModal();
     Online.show();
@@ -349,14 +360,29 @@
   }
 
   function updateMuteButton() {
-    muteBtn.textContent = sound.muted ? "🔇" : "🔊";
     muteBtn.setAttribute("aria-pressed", String(sound.muted));
   }
 
   // Toolbar & modal events
-  document.getElementById("profileBtn").addEventListener("click",()=>{
-    if (canOpenMenu()) Foundation.open();
-  });
+  function openProfile(event) {
+    if (!canOpenMenu(true)) return;
+    event.currentTarget.focus({preventScroll:true});
+    Foundation.open();
+  }
+  function enterReady() {
+    if (state !== STATE.WELCOME || !canOpenMenu(true)) return;
+    state = STATE.READY;
+    cabinet.dataset.phase = state;
+    welcomeScreen.inert = true;
+    canvas.inert = false;
+    canvas.focus({preventScroll:true});
+    sound.unlock();
+    Online.enableGameplay();
+  }
+  document.getElementById("profileBtn").addEventListener("click",openProfile);
+  document.getElementById("welcomeProfile").addEventListener("click",openProfile);
+  document.getElementById("welcomeBoard").addEventListener("click",event=>openLeaderboard(event.currentTarget));
+  welcomePlay.addEventListener("click",enterReady);
   colorButtons.forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -394,7 +420,7 @@
   leaderboardBtn.addEventListener("click", (e) => {
     e.stopPropagation();
     if (isLeaderboardOpen()) closeLeaderboard();
-    else openLeaderboard();
+    else openLeaderboard(e.currentTarget);
   });
 
   closeLeaderboardBtn.addEventListener("click", () => {
@@ -518,6 +544,14 @@
     if (e.code === "KeyL") {
       e.preventDefault();
       openLeaderboard();
+      return;
+    }
+
+    if (state === STATE.WELCOME && e.code !== "KeyM") {
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (!e.repeat) enterReady();
+      }
       return;
     }
 
@@ -880,7 +914,7 @@
     }
   }
 
-  function drawGround() {
+  function drawGround(offset = groundOffset) {
     const y = PLAYABLE_HEIGHT;
 
     ctx.fillStyle = "#ded895";
@@ -891,7 +925,7 @@
 
     ctx.fillStyle = "#9ce659";
     for (let x = -24; x < WIDTH + 24; x += 24) {
-      const sx = x - groundOffset;
+      const sx = x - offset;
       ctx.beginPath();
       ctx.moveTo(sx, y + 14);
       ctx.lineTo(sx + 10, y + 2);
@@ -1176,6 +1210,53 @@
     ctx.restore();
   }
 
+  const welcomeSky = {
+    ...BACKGROUND_THEMES.sunrise,
+    sky: "#242043",
+    horizon: "#e6a381",
+    cloud: "#e6b2ae",
+    cloudShade: "#b889a6",
+    city: "#816182",
+    windows: "#d19a9b",
+    bushes: "#433e62",
+    bushTop: "#66516e",
+    stars: "#fce8c6",
+    sun: null,
+  };
+
+  function renderWelcome(time) {
+    const drift = time * 0.006 % WIDTH;
+    drawScenery(ctx, welcomeSky, drift);
+
+    ctx.fillStyle = "#f2a977";
+    drawPolygon(ctx, [[105,211],[121,195],[167,195],[183,211],[183,257],
+      [167,273],[121,273],[105,257]]);
+    ctx.fillStyle = "#ffdd9b";
+    drawPolygon(ctx, [[111,215],[124,202],[164,202],[177,215],[177,253],
+      [164,266],[124,266],[111,253]]);
+
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const x = repeat * WIDTH - drift;
+      drawCloud(ctx, x + 8, 223, welcomeSky.cloud, welcomeSky.cloudShade);
+      drawCloud(ctx, x + 220, 246, welcomeSky.cloud, welcomeSky.cloudShade);
+    }
+    drawPipeSegment(ctx, PIPE_THEMES.classic, -18, 283, PIPE_WIDTH, 117, false);
+    drawPipeSegment(ctx, PIPE_THEMES.classic, 248, 269, PIPE_WIDTH, 131, false);
+    drawGround((time * 0.009) % 24);
+
+    ctx.fillStyle = "#fff0b7";
+    for (const [x,y] of [[85,214],[203,217],[94,264],[194,249]]) {
+      ctx.fillRect(x - 3,y - 1,7,3);
+      ctx.fillRect(x - 1,y - 3,3,7);
+    }
+    ctx.save();
+    ctx.translate(140, 239 + Math.sin(time / 480) * 5);
+    ctx.scale(2.55, 2.55);
+    ctx.rotate(-0.10);
+    drawBirdSprite(ctx, BIRD_THEMES.yellow, time / 94);
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
 
@@ -1205,10 +1286,23 @@
     ctx.restore();
   }
 
+  let welcomeTime = 0;
+  let lastWelcomeFrame = 0;
   function gameLoop(timestamp) {
     if (!lastTime) lastTime = timestamp;
     const elapsedMs = Math.min(timestamp - lastTime, 50);
     lastTime = timestamp;
+    if (state === STATE.WELCOME) {
+      if (!reducedMotion.matches && canOpenMenu(true)) {
+        welcomeTime += elapsedMs;
+        if (timestamp - lastWelcomeFrame >= 1000 / 30) {
+          renderWelcome(welcomeTime);
+          lastWelcomeFrame = timestamp;
+        }
+      }
+      requestAnimationFrame(gameLoop);
+      return;
+    }
     const dt = elapsedMs / (1000 / 60);
 
     if (!missionsDialog.open) update(dt);
@@ -1217,5 +1311,6 @@
     requestAnimationFrame(gameLoop);
   }
 
+  renderWelcome(0);
   requestAnimationFrame(gameLoop);
 })();

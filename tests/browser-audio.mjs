@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
+import { proceedToReady } from "./browser-welcome.mjs";
 
 export async function audioBrowserFlow(client, origin, waitFor) {
   const { evaluate, send } = client;
+  await proceedToReady(client,waitFor);
   await evaluate(`(()=>{
     window.audioQA = { events: [], starts: [], engine: null };
     const play = SoundEngine.prototype.play;
