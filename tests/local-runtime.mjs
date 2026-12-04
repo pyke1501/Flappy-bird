@@ -11,6 +11,7 @@ export function database(withFoundation = true) {
   if (withFoundation) sql.exec(readFileSync("migrations/0004_admin_auth.sql","utf8"));
   if (withFoundation) sql.exec(readFileSync("migrations/0005_economy.sql","utf8"));
   if (withFoundation) sql.exec(readFileSync("migrations/0006_cosmetics.sql","utf8"));
+  if (withFoundation) sql.exec(readFileSync("migrations/0007_accounts.sql","utf8"));
   function prepare(query,args=[]) {
     const stmt=sql.prepare(query);
     return {
@@ -29,7 +30,7 @@ export function database(withFoundation = true) {
 export function serve(admin = {}) {
   const DB=database();
   const files = new Set(["index.html","style.css","audio.js","skins.js","flight.js","online.js","profile.js","economy.js","game.js","assets/images/welcome-title.svg","shop.css","shop.js","cosmetic-art.js",
-    "assets/images/vietnam-heritage.png","assets/images/ha-long.png","assets/images/world-scenes.webp","assets/images/world-sprites.png",
+    "assets/images/vietnam-heritage.png","assets/images/ha-long.png","assets/images/world-scenes.webp","assets/images/world-sprites.png","account.js",
     ...["wing","point","hit"].map(name=>`assets/sounds/flappy_${name}.mp3`)]);
   const server=createServer(async (req,res)=>{
     try {

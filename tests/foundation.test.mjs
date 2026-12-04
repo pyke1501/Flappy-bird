@@ -42,6 +42,8 @@ test("additive migration preserves legacy credential, leaderboard, scores and ba
   db.sql.exec(readFileSync("migrations/0003_foundation.sql","utf8"));
   db.sql.exec(readFileSync("migrations/0004_admin_auth.sql","utf8"));
   db.sql.exec(readFileSync("migrations/0005_economy.sql","utf8"));
+  db.sql.exec(readFileSync("migrations/0006_cosmetics.sql","utf8"));
+  db.sql.exec(readFileSync("migrations/0007_accounts.sql","utf8"));
   const auth = "__Host-flappy="+secret;
   const rows = await Promise.all([profile(db,auth),profile(db,auth)]);
   for (const p of rows) {

@@ -116,6 +116,7 @@
   updateColorButtons();
   Foundation.init({
     best:()=>bestScore,originalEquipment:()=>({...selections}),equipment:()=>({...selections}),
+    acceptOnlineBest:value=>{if(value>bestScore){bestScore=value;saveBestScore(value);}},
     avatar:()=>drawSkinPreview("bird",selections.bird,BIRD_THEMES[selections.bird]),
     apply:equipment=>{
       for (const [kind,id] of Object.entries(equipment)) {
@@ -125,6 +126,7 @@
       if (missionsDialog.open) renderMissions();
     }
   });
+  Account.init();
   welcomeTitle.addEventListener("error", () => {
     welcomeTitle.replaceWith(document.createTextNode(welcomeTitle.alt));
   });
@@ -134,7 +136,7 @@
 
   function loadBestScore() {
     try {
-      const val = parseInt(localStorage.getItem(STORAGE_KEY) || "0", 10);
+      const val = parseInt(localStorage.getItem(Account.key(STORAGE_KEY)) || "0", 10);
       return Number.isFinite(val) && val > 0 ? val : 0;
     } catch (_) {
       return 0;
@@ -143,7 +145,7 @@
 
   function saveBestScore(val) {
     try {
-      localStorage.setItem(STORAGE_KEY, String(val));
+      localStorage.setItem(Account.key(STORAGE_KEY), String(val));
     } catch (_) {}
   }
 
@@ -154,7 +156,7 @@
   function loadSelection(type) {
     const { storageKey, fallback } = APPEARANCE[type];
     try {
-      const saved = localStorage.getItem(storageKey);
+      const saved = localStorage.getItem(Account.key(storageKey));
       const {themes} = APPEARANCE[type];
       if (Object.hasOwn(themes,saved) && bestScore >= (themes[saved].threshold || 0)) return saved;
     } catch (_) {
@@ -271,7 +273,7 @@
 
   function loadLeaderboard() {
     try {
-      const raw = localStorage.getItem(LEADERBOARD_KEY);
+      const raw = localStorage.getItem(Account.key(LEADERBOARD_KEY));
       const parsed = raw ? JSON.parse(raw) : [];
       return Array.isArray(parsed) ? parsed : [];
     } catch (_) {
@@ -281,7 +283,7 @@
 
   function saveLeaderboard(entries) {
     try {
-      localStorage.setItem(LEADERBOARD_KEY, JSON.stringify(entries));
+      localStorage.setItem(Account.key(LEADERBOARD_KEY), JSON.stringify(entries));
     } catch (_) {}
   }
 
@@ -346,7 +348,7 @@
 
   function canOpenMenu(allowWelcome = false) {
     return (state===STATE.READY || state===STATE.GAME_OVER || (allowWelcome && state===STATE.WELCOME)) &&
-      !missionsDialog.open && !Foundation.isOpen() && !isLeaderboardOpen();
+      !missionsDialog.open && !Foundation.isOpen() && !Account.isOpen() && !isLeaderboardOpen();
   }
 
   function openLeaderboard(opener) {
@@ -480,7 +482,7 @@
   }
 
   function flap(forceOffline = false) {
-    if (missionsDialog.open || Foundation.isOpen() || isLeaderboardOpen()) return;
+    if (missionsDialog.open || Foundation.isOpen() || Account.isOpen() || isLeaderboardOpen()) return;
 
     if (state === STATE.READY) {
       sound.unlock();
@@ -543,7 +545,7 @@
 
   // Input handlers
   window.addEventListener("keydown", (e) => {
-    if (missionsDialog.open || Foundation.isOpen() || isLeaderboardOpen() ||
+    if (missionsDialog.open || Foundation.isOpen() || Account.isOpen() || isLeaderboardOpen() ||
       e.target.closest?.("button, input, select, textarea, summary")) return;
 
     if (e.code === "KeyL") {

@@ -1,5 +1,7 @@
 # Flappy Bird v1.3.0 — World of Cosmetics
 
+Tài liệu này ghi lại đợt Preview đầu của Shop. Bản chính thức v1.3.1 dùng cùng ID vật phẩm, giá và migration 0006, cùng bộ đồ họa mới. [Trạng thái Production](PROJECT-STATUS.md) · [Art Overhaul](ART-OVERHAUL.md)
+
 Kho Skin có hai lối vào **Skin thành tích** và **Cửa hàng**. Người chơi có thể lọc, xem trước, xác nhận giá, mua phần còn thiếu trong bộ, xem lịch sử và trang bị. Bốn slot cosmetic chỉ ảnh hưởng renderer. Preview hiển thị cảnh riêng và hoạt động khi chưa bắt đầu lượt chơi.
 
 Catalog gồm 40 vật phẩm ở 10 bộ. [Danh mục và giá](SHOP-CATALOG.md) · [Kiến trúc giao dịch và API](SHOP-ARCHITECTURE.md) · [Art direction](ART-DIRECTION.md) · [Nguồn tài nguyên](ASSET-LICENSES.md)

@@ -1,6 +1,14 @@
 # Nhật ký thay đổi
 
+## v1.3.2 — Simple Account & Cloud Save
+
+- Thêm đăng ký, đăng nhập và chơi khách từ Welcome. Nâng cấp giữ Player ID và tài sản của hồ sơ khách.
+- Tải hồ sơ, kỷ lục online, ví, skin thành tích, kho đồ và trang bị từ D1. Thêm đổi mật khẩu, mã khôi phục và đăng xuất tất cả thiết bị.
+- Thêm tài khoản người chơi vào Admin Dashboard để tìm kiếm, khóa, quản lý phiên và hỗ trợ đặt lại mật khẩu.
+
 ## v1.3.1 — World of Cosmetics Art Overhaul
+
+Phát hành Production ngày 04/12/2026 từ tag `v1.3.1` và commit `a11f38d`. Migration 0006 đưa Shop Engine và danh mục 40 vật phẩm vào Production. [Deployment a11f38d](https://87ddc047.flappy-bird-bfw.pages.dev/)
 
 - Thiết kế lại 40 vật phẩm của 10 bộ. Chim Lạc dùng sáu tư thế cánh khắc nổi. Chín bộ tiếp theo có chim, chướng ngại, nền và vệt chuyển động riêng.
 - Cửa hàng hiển thị tranh từng bộ, độ hiếm và tiến độ sở hữu trong khung game. Thumbnail, xem trước và gameplay dùng chung hình ảnh.

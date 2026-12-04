@@ -1,5 +1,9 @@
 # Tiếp quản Flappy Bird
 
+v1.3.2 thêm tài khoản người chơi trên Player ID hiện tại. Migration 0007 và các đường dẫn đăng nhập, đồng bộ, hỗ trợ đặt lại được mô tả trong [Kiến trúc tài khoản](AUTH-ARCHITECTURE.md).
+
+Production chạy v1.3.1 từ tag `v1.3.1` và commit `a11f38d`. D1 Production đã áp dụng 0006. Xem mã deployment, mốc rollback và hậu kiểm trong [Trạng thái phát hành](PROJECT-STATUS.md).
+
 Dùng Node 24 và npm trên Windows. Khi chuyển máy, lấy nhánh đã xác nhận chứa source mới nhất và kiểm tra `git status` trước khi đồng bộ. Dùng `npm.cmd ci` để cài theo lockfile.
 
 - `npm.cmd test` build Worker và chạy Node tests.

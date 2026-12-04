@@ -268,7 +268,7 @@ const Shop = (() => {
     if(target && !frame) animate(0);
   });
   document.addEventListener("visibilitychange",()=>{if(!document.hidden && !frame && target)animate(performance.now());});
-  return {scope,active,setOpen,clearSlot(slot) {
+  return {scope,active,setOpen,refresh:()=>sync(visible()),clearSlot(slot) {
     const slots={...active()};
     if(slots[slot] && online()) {delete slots[slot];void equip(slots);}
   }};

@@ -20,7 +20,7 @@
           <div class="welcome-actions">
             <button id="welcomePlay" class="welcome-primary" type="button">
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h2v2h3v2h3v2h3v2h-3v2H8v2H5v2H3z"/></svg>
-              Chơi ngay
+              <span>Chơi ngay</span>
             </button>
             <div class="welcome-shortcuts">
               <button id="welcomeProfile" type="button" aria-haspopup="dialog" aria-controls="profileDialog">
@@ -32,7 +32,12 @@
                 Xếp hạng
               </button>
             </div>
-            <p class="welcome-version">v1.3.1</p>
+            <div id="welcomeAccounts" class="welcome-shortcuts" hidden>
+              <button id="welcomeLogin" type="button">Đăng nhập</button>
+              <button id="welcomeRegister" type="button">Đăng ký</button>
+            </div>
+            <p id="welcomeIdentity" hidden><span id="welcomeAvatar"></span><span id="welcomeAccountText"></span></p>
+            <p class="welcome-version">v1.3.2</p>
           </div>
         </section>
         <nav id="gameMenu" aria-label="Menu game">
@@ -137,6 +142,23 @@
     </div>
   </dialog>
 
+  <dialog id="accountDialog" class="missions-dialog profile-dialog account-dialog" aria-labelledby="accountTitle">
+    <div class="modal-header">
+      <h2 id="accountTitle">Tài khoản</h2>
+      <button id="accountClose" class="close-btn" type="button" aria-label="Đóng tài khoản">✕</button>
+    </div>
+    <form id="accountForm" class="profile-form">
+      <label id="accountUsernameField">Tên đăng nhập <input id="accountUsername" autocomplete="username" spellcheck="false" autocapitalize="none"></label>
+      <label id="accountCodeField" hidden>Mã khôi phục <input id="accountCode" type="password" autocomplete="off" spellcheck="false"></label>
+      <label id="accountCurrentField" hidden>Mật khẩu hiện tại <input id="accountCurrent" type="password" autocomplete="current-password"></label>
+      <label><span id="accountPasswordLabel">Mật khẩu</span> <input id="accountPassword" type="password" autocomplete="current-password" required></label>
+      <label class="profile-checkbox"><input id="accountShowPassword" type="checkbox"> Hiện mật khẩu</label>
+      <p id="accountSwitchNote" hidden>Hai hồ sơ có dữ liệu riêng. Nếu cần dùng lại hồ sơ khách, hãy lưu mã khôi phục trong Hồ sơ trước khi chuyển.</p>
+      <p id="accountStatus" role="status" class="profile-feedback"></p>
+      <button id="accountSubmit" type="submit">Đăng nhập</button>
+      <button id="accountForgot" type="button">Quên mật khẩu</button>
+    </form>
+  </dialog>
   <dialog id="profileDialog" class="missions-dialog profile-dialog" aria-labelledby="profileTitle">
     <div class="modal-header">
       <h2 id="profileTitle">Hồ sơ</h2>
@@ -191,6 +213,14 @@
       </div>
     </section>
     <section data-panel="security" hidden>
+      <h3>Tài khoản</h3>
+      <p id="profileAccountStatus">Đang tải…</p>
+      <div class="profile-row">
+        <button id="profileAccountRegister" type="button" hidden>Đăng ký và giữ tiến trình</button>
+        <button id="profileAccountLogin" type="button" hidden>Đăng nhập</button>
+        <button id="profilePassword" type="button" hidden>Đổi mật khẩu</button>
+        <button id="profileLogoutAll" type="button" hidden>Đăng xuất tất cả</button>
+      </div>
       <h3>Mã khôi phục</h3>
       <p id="recoveryState"></p>
       <div class="profile-row"><button id="recoveryCreate" disabled>Tạo mã khôi phục</button><button id="recoveryRevoke" disabled>Thu hồi mã</button></div>
@@ -231,6 +261,7 @@
   <script src="economy.js"></script>
   <script src="cosmetic-art.js"></script>
   <script src="shop.js"></script>
+  <script src="account.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

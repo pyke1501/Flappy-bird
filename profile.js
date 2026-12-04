@@ -132,8 +132,13 @@ const Foundation = (() => {
     return unbound.progress>0 || Object.keys(defaults).some(kind=>unbound.equipment[kind]!==defaults[kind]);
   }
   function merge(remote) {
-    local.progress = Math.max(local.progress,remote.progress);
-    local.unlocked = [...new Set([...local.unlocked,...remote.unlocked])];
+    local.progress = remote.source==="account" ? remote.progress : Math.max(local.progress,remote.progress);
+    local.unlocked = remote.source==="account" ? remote.unlocked : [...new Set([...local.unlocked,...remote.unlocked])];
+    if(remote.source==="account") {
+      for(const [kind,id] of Object.entries(local.pending)) {
+        if(!remote.unlocked.includes(kind+":"+id)) delete local.pending[kind];
+      }
+    }
     local.equipment = {...remote.equipment,...local.pending};
     applyEquipment();
     save();
@@ -161,7 +166,7 @@ const Foundation = (() => {
           await Online.connect();
           remote = await Online.api("sync/state");
         }
-        if (!storageGet("legacyOwner") && legacyAvailable()) storageSet("legacyOwner",remote.ownerCode);
+        if (remote.source!=="account" && !storageGet("legacyOwner") && legacyAvailable()) storageSet("legacyOwner",remote.ownerCode);
         activate(remote.ownerCode);
         for (let attempt=0; attempt<3; attempt++) {
           merge(remote);
@@ -294,6 +299,7 @@ const Foundation = (() => {
       Online.api("auth/recovery/status","GET",undefined,owner),Online.api("auth/devices","GET",undefined,owner)
     ]);
     if (!active()) return;
+    Account.security(recovery.account);
     el("recoveryState").textContent = recovery.configured ? "Đã thiết lập · "+date(recovery.createdAt) : "Chưa thiết lập";
     el("recoveryCreate").textContent = recovery.configured ? "Tạo mã mới" : "Tạo mã khôi phục";
     el("recoveryCreate").disabled = false;
@@ -316,6 +322,8 @@ const Foundation = (() => {
     }));
   }
   function resetPanels() {
+    el("profileAccountStatus").textContent="Đang tải…";
+    for(const id of ["profileAccountRegister","profileAccountLogin","profilePassword","profileLogoutAll"]) el(id).hidden=true;
     for (const id of ["walletSummary","walletHistory","levelHeading","levelSummary","levelRules"]) el(id).textContent="";
     el("levelProgress").value=0;
     el("profileCode").textContent = "—";
@@ -433,6 +441,7 @@ const Foundation = (() => {
       await Online.api("auth/logout","POST",{},owner);
       Online.changeIdentity(null);
       activate(null);
+      Account.loggedOut();
       dialog.close();
       Online.notify("Đã đăng xuất · Chơi trên thiết bị");
     } finally { switching = false; }
@@ -490,9 +499,18 @@ const Foundation = (() => {
       if (dialog.open && tab==="overview") localOverview();
     });
   }
+  async function switchAccount(task) {
+    switching=true;
+    try {
+      await syncing;
+      return await task();
+    } finally {switching=false;}
+  }
   function finishRun() {
     if (owner && runProgressChanged) schedule();
     runProgressChanged = false;
   }
-  return {init,open,unlocked,equip,earn,finishRun,progress:()=>Math.max(local.progress,legacyLayer()?.progress || 0),isOpen:()=>dialog.open};
+  return {init,open,unlocked,equip,earn,finishRun,switchAccount,refresh:synchronize,activate,
+    avatar:()=>adapter.avatar(),acceptOnlineBest:value=>adapter.acceptOnlineBest(value),
+    progress:()=>Math.max(local.progress,legacyLayer()?.progress || 0),isOpen:()=>dialog.open};
 })();

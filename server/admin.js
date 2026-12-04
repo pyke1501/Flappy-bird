@@ -1,5 +1,5 @@
 const el = id => document.getElementById(id);
-const pages = {overview:"Tổng quan",players:"Người chơi",scores:"Bảng xếp hạng","rejected-sessions":"Anti-cheat","audit-logs":"Nhật ký quản trị"};
+const pages = {overview:"Tổng quan",players:"Người chơi",scores:"Bảng xếp hạng","rejected-sessions":"Anti-cheat","audit-logs":"Nhật ký quản trị",accounts:"Tài khoản"};
 const actionNames = {ban:"Khóa",unban:"Mở khóa",rename:"Đổi biệt danh",hide:"Ẩn điểm",restore:"Khôi phục điểm"};
 const statuses = {verified:"Đã xác minh",hidden:"Đã ẩn"};
 const format = new Intl.NumberFormat("vi-VN",{maximumFractionDigits:2});
@@ -182,6 +182,11 @@ function filters() {
   }
   if (section.endsWith("overview") && section!=="shop/overview") form.append(select("Kỳ biểu đồ","days",[["7","7 ngày"],["30","30 ngày"]]));
   if (section==="scores") form.append(select("Trạng thái","status",[["verified","Đã xác minh"],["hidden","Đã ẩn"]]));
+  if (section==="accounts") {
+    const label=node("label","Tên đăng nhập hoặc biệt danh ");
+    const input=node("input");input.name="q";input.maxLength=48;
+    label.append(input);form.append(label,node("button","Tìm kiếm"));
+  }
   if (section==="players" || section==="economy/players") {
     const label = node("label","Mã hoặc biệt danh ");
     const input = node("input");
@@ -218,7 +223,7 @@ async function load(message = "") {
   try {
     const result = await api(section+"?"+params);
     if (request!==seq) return;
-    el("content").replaceChildren(...(section.startsWith("shop/") ? renderShop(result) :
+    el("content").replaceChildren(...(section==="accounts" ? renderAccounts(result) : section.startsWith("shop/") ? renderShop(result) :
       section.startsWith("economy/") ? renderEconomy(section.slice(8),result) : section==="overview" ? overview(result) : [listing(result.rows)]));
     el("pagination").hidden = !Array.isArray(result.rows);
     el("pageLabel").textContent = "Trang "+page;
@@ -226,6 +231,49 @@ async function load(message = "") {
     el("next").disabled = !result.hasMore;
     el("status").textContent = message;
   } catch (error) { if (request===seq) el("status").textContent = error.message; }
+}
+function renderAccounts(result) {
+  const labels={revoke:"Thu hồi phiên",lock:"Khóa",unlock:"Mở khóa",reset:"Tạo mã đặt lại",register:"Đăng ký",
+    change_password:"Đổi mật khẩu",recover:"Khôi phục"};
+  const actions=row=>{
+    const group=node("div");
+    if(!row.username) return group;
+    for(const action of ["revoke",row.locked ? "unlock" : "lock","reset"]) {
+      const button=node("button",labels[action]);
+      button.onclick=()=>{
+        mutation={path:"accounts",action,accountId:row.id};
+        el("actionTitle").textContent=labels[action]+" · "+row.username;
+        el("actionForm").reset();
+        el("nameField").hidden=true;
+        el("newName").required=false;
+        el("actionStatus").textContent="";
+        el("actionDialog").showModal();
+      };
+      group.append(button);
+    }
+    const audit=node("button","Nhật ký");
+    audit.onclick=async()=>{
+      const request=seq;
+      try {
+        const {rows}=await api("accounts?id="+encodeURIComponent(row.id));
+        if(request!==seq) return;
+        document.getElementById("accountAudit")?.remove();
+        const region=node("section");
+        region.id="accountAudit";
+        region.append(node("h3","Nhật ký · "+row.username),
+          table(["Thời điểm","Hành động","Người thực hiện","Lý do"],
+            rows.map(entry=>[date(entry.created_at),labels[entry.action],entry.actor,entry.reason])));
+        el("content").append(region);
+      } catch(error) {if(request===seq)el("status").textContent=error.message;}
+    };
+    group.append(audit);
+    return group;
+  };
+  const registered=result.summary.registered ?? 0;
+  return [metrics([["Đã đăng ký",n(registered)],["Hồ sơ khách",n(result.summary.players-registered)]]),
+    table(["Tên đăng nhập","Biệt danh","Trạng thái","Đăng ký","Đăng nhập gần nhất","Phiên","Lần xác thực sai","Thao tác"],
+      result.rows.map(row=>[row.username ?? "Khách",row.name,row.locked?"Đã khóa":"Hoạt động",
+        date(row.registeredAt),date(row.lastLoginAt),n(row.sessions),n(row.failures),actions(row)]))];
 }
 function show(pageName) {
   section = pageName;
@@ -243,16 +291,28 @@ el("actionDialog").oncancel = event => { if (el("submit").disabled) event.preven
 el("actionForm").onsubmit = async event => {
   event.preventDefault();
   if (el("submit").disabled) return;
-  const {path,requestId,action} = mutation;
-  const payload = {requestId,reason:el("reason").value};
+  const {path,requestId,action,accountId} = mutation;
+  const payload = accountId ? {id:accountId,action,reason:el("reason").value} : {requestId,reason:el("reason").value};
   if (action==="rename") payload.name = el("newName").value;
   for (const id of ["submit","cancel","reason","newName"]) el(id).disabled = true;
   el("actionStatus").textContent = "Đang lưu…";
   try {
     const result = await api(path,payload);
+    if(result.code && accountId) {
+      el("reason").value="";
+      el("actionStatus").replaceChildren(node("p","Mã dùng một lần trong 15 phút. Chỉ chuyển sau khi xác minh chủ tài khoản."),
+        node("code",result.code));
+      el("submit").hidden=true;
+      return;
+    }
     el("actionDialog").close();
-    load(result.changed ? "Đã lưu thao tác." : "Đối tượng đã có trạng thái yêu cầu.");
+    load(accountId || result.changed ? "Đã lưu thao tác." : "Đối tượng đã có trạng thái yêu cầu.");
   } catch (error) { el("actionStatus").textContent = error.message; }
   finally { for (const id of ["submit","cancel","reason","newName"]) el(id).disabled = false; }
 };
+el("actionDialog").addEventListener("close",()=>{
+  el("submit").hidden=false;
+  el("actionStatus").replaceChildren();
+  el("actionForm").reset();
+});
 show("overview");

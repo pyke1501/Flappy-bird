@@ -90,6 +90,10 @@ async function browser(mobile, titleMode) {
     return r.result.value;
   }
   const patterns=[];
+  if(!external) {
+    await send("Network.enable");
+    await send("Network.setExtraHTTPHeaders",{headers:{"CF-Connecting-IP":crypto.randomUUID()}});
+  }
   if (profilePreview) patterns.push({urlPattern:origin+"/api/*"});
   if (titleMode) patterns.push({urlPattern:origin+"/assets/images/welcome-title.svg"});
   if (patterns.length) await send("Fetch.enable",{patterns});
@@ -169,7 +173,9 @@ async function legacyLevelFixture(client) {
   fixture.sql.prepare("INSERT INTO players VALUES('legacy','Chim Tri Ân',?,?,?,0)").run(digest,Date.now(),Date.now());
   fixture.sql.exec("INSERT INTO game_sessions(id,player_id,seed,game_version,started_at,expires_at) VALUES('old','legacy',1,'fixture',1,100)");
   fixture.sql.exec("INSERT INTO scores VALUES('old','legacy',49,100,2,'verified')");
-  for(const file of ["0003_foundation.sql","0004_admin_auth.sql","0005_economy.sql"])fixture.sql.exec(await readFile("migrations/"+file,"utf8"));
+  for(const file of ["0003_foundation.sql","0004_admin_auth.sql","0005_economy.sql","0006_cosmetics.sql","0007_accounts.sql"]){
+    fixture.sql.exec(await readFile("migrations/"+file,"utf8"));
+  }
   admin.DB=fixture;
   await client.send("Network.setCookie",{url:origin,name:"__Host-flappy",value:raw,path:"/",secure:true,httpOnly:true});
   await client.send("Page.navigate",{url:origin});
@@ -611,6 +617,40 @@ try {
   console.log("Welcome: touch works with missing, undecodable or delayed artwork; play and retry work offline.");
   admin.DB=database();
   await shopBrowserFlow(await browser(false),admin.DB,waitFor);
+  const accountA=await browser(false), accountB=await browser(true);
+  const username="browser_"+crypto.randomUUID().slice(0,8);
+  const browserPassword=crypto.randomUUID();
+  const register=JSON.stringify(username), passwordLiteral=JSON.stringify(browserPassword);
+  await accountA.evaluate("welcomeRegister.click()");
+  await waitFor(()=>accountA.evaluate("accountDialog.open"));
+  for(const [width,height] of [[320,568],[360,800],[390,844],[430,932],[768,1024],[1366,768],[1920,1080],[844,390],[568,320]]) {
+    await accountA.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:width<=768});
+    assert.ok(await accountA.evaluate("accountDialog.clientWidth<=gameCanvas.getBoundingClientRect().width+2 && accountDialog.clientHeight<=gameCanvas.getBoundingClientRect().height+2 && document.documentElement.scrollWidth<=innerWidth"),`${width}×${height} account dialog`);
+  }
+  await accountA.evaluate("accountUsername.value="+register+";accountPassword.value="+passwordLiteral+";accountShowPassword.click();");
+  assert.equal(await accountA.evaluate("accountPassword.type"),"text");
+  await accountA.evaluate("accountPassword.value='';accountShowPassword.click()");
+  await shopCapture(accountA,"account-register");
+  await accountA.evaluate("accountPassword.value="+passwordLiteral);
+  await accountA.evaluate("accountForm.requestSubmit()");
+  await waitFor(()=>accountA.evaluate("!document.getElementById('welcomeIdentity')?.hidden && welcomeAccountText.textContent.length>0"));
+  await accountB.evaluate("welcomeLogin.click();accountUsername.value="+register+";accountPassword.value="+passwordLiteral+";accountForm.requestSubmit()");
+  for(let i=0;i<25;i++){
+    const ready=await accountB.evaluate("!document.getElementById('welcomeIdentity')?.hidden");
+    if(ready) break;
+    if(await accountB.evaluate("!accountSwitchNote.hidden && !accountSubmit.disabled")){
+      await accountB.evaluate("accountPassword.value="+passwordLiteral+";accountForm.requestSubmit()");
+      break;
+    }
+    await delay(120);
+  }
+  await waitFor(()=>accountB.evaluate("!document.getElementById('welcomeIdentity')?.hidden && welcomeAccountText.textContent.length>0"));
+  await shopCapture(accountB,"account-mobile-welcome");
+  const identity="Online.api('auth/me').then(account=>account.ownerCode)";
+  assert.equal(await accountA.evaluate(identity),await accountB.evaluate(identity));
+  await accountB.evaluate("welcomeProfile.click();profileTabs.querySelector('[data-tab=security]').click()");
+  await waitFor(()=>accountB.evaluate("profileAccountStatus.textContent.includes("+register+") && !profilePassword.hidden"));
+  console.log("Account: registration, second-device login, Welcome, profile and nine dialog layouts passed.");
   }
 } finally {
   for(const release of cleanup.reverse())release();

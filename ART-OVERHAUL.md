@@ -1,5 +1,7 @@
 # World of Cosmetics · Nghiệm thu mỹ thuật v1.3.1
 
+Production đã phát hành bộ đồ họa này ngày 04/12/2026 từ commit `a11f38d`. [Mở game](https://flappy-bird-bfw.pages.dev/) · [Kiểm tra phát hành](PROJECT-STATUS.md)
+
 Chủ dự án chọn Chim Lạc B **Cánh khắc nổi** làm mẫu chuẩn. Bản cuối tinh giản chân, đuôi và gốc cánh ở cả sáu tư thế, giữ mỏ dài, cổ cong, đuôi ngang và một nét gỉ đồng. Hai cánh sen đầu rõ hơn trên trời hồng. Bó tre và tranh Hạ Long dùng lại từ bản duyệt. [Bảng concept A/B/C](art-review/v1.3.1/ART-REVIEW-VIETNAM.png) · [Gameplay sau tinh chỉnh](art-review/v1.3.1/final/gameplay-vietnam.png)
 
 Đợt này hoàn thiện 40 vật phẩm trên 40 ID đã phát hành. Chín bộ tiếp theo có mỗi bộ bốn tư thế chim, cột lắp từ thân và hai đầu, tranh nền riêng và họa tiết chuyển động. Mở bảng ở kích thước gốc để đối chiếu từng ô cùng tên. [Trước và sau](art-review/v1.3.1/final/40-items-before-after.png) · [Các tư thế vỗ cánh](art-review/v1.3.1/final/animation-frames.png) · [Bảng ẩn tên để đánh giá độc lập](art-review/v1.3.1/final/blind-40.png)

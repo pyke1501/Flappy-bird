@@ -14,6 +14,8 @@
 
 ## Dữ liệu và bảo mật
 
+- Migration 0007 liên kết tài khoản với Player ID hiện hữu. Dùng D1 batch cho nâng cấp hồ sơ khách và xoay phiên. Luồng tài khoản người chơi và quản trị dùng phiên tách biệt. Giữ mật khẩu, mã đặt lại và token ngoài log hoặc báo cáo. [Kiến trúc tài khoản](AUTH-ARCHITECTURE.md)
+
 - Máy chủ cấp session và seed, kiểm tra danh tính, thời hạn và replay trước khi tự tính điểm. Chỉ bắt đầu lượt online khi có session hợp lệ. Giữ lựa chọn chơi offline rõ ràng và lưu lượt offline tại thiết bị. Khi mất phản hồi, tra settlement và thử lại cùng session, gắn với đúng danh tính.
 - Ghi điểm, settlement, ledger và biến động ví trong cùng giao dịch D1. Dùng khóa idempotency và ràng buộc claim. Xu và XP trong ví phải bằng tổng delta ledger. Giữ giao dịch gốc bất biến và điều chỉnh bằng giao dịch đối ứng có nguồn, quyền hạn và audit. Admin không được cấp xu hoặc XP tùy ý.
 - Giữ tách biệt phiên người chơi và Admin. Bảo toàn kiểm tra hostname HTTPS, Origin, cookie an toàn, hạn và thu hồi phiên, giới hạn đăng nhập và fail-closed. Dự án dùng chế độ mật khẩu cho Admin, với Access là chế độ tùy chọn.

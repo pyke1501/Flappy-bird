@@ -33,4 +33,18 @@ assert.equal(reward.settlementId,session.session);
 assert.equal((await fetch(base+"/api/sync/state",{headers})).status,200);
 assert.equal((await fetch(base+"/admin/")).status,403);
 assert.equal((await fetch(base+"/admin/admin.js")).status,403);
+const accountHeaders={...headers,Origin:base};
+const accountName="smoke_"+crypto.randomUUID().slice(0,8);
+const accountPassword=crypto.randomUUID();
+const registered=await fetch(base+"/api/auth/register",{method:"POST",headers:accountHeaders,
+  body:JSON.stringify({username:accountName,password:accountPassword})});
+assert.equal(registered.status,201);
+const registeredData=await registered.json();
+assert.equal(registeredData.ownerCode,profile.publicCode);
+const loggedIn=await fetch(base+"/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json",Origin:base},
+  body:JSON.stringify({username:accountName,password:accountPassword})});
+assert.equal(loggedIn.status,200);
+assert.equal((await loggedIn.json()).ownerCode,profile.publicCode);
+assert.equal((await fetch(base+"/api/profile/me",{headers})).status,401);
 console.log("Pages/Miniflare served frontend, verified finish, three D1 boards, profile, sync and fail-closed Admin.");
+console.log("Pages/Miniflare guest-to-account upgrade, session rotation and password login passed.");
